@@ -1,10 +1,24 @@
 /// <reference types="vite/client" />
 import { ethers } from "ethers";
-import { createInstance, SepoliaConfig } from "@zama-fhe/relayer-sdk/web";
-import { SHADOW_BID_ABI } from "./abi";
+import { createInstance } from "@zama-fhe/relayer-sdk/web";
+import { SHADOW_SALE_ABI } from "./abi";
 
-const RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
-const SEPOLIA_CHAIN_ID = 11155111n;
+// Zama Protocol on BNB Smart Chain testnet (chain 97) — official addresses from
+// docs.zama.org chains-and-rpc (testnet group), verified 15 Dec 2026.
+// relayer-sdk 0.4.5 ships no BSC preset, so the config is built explicitly.
+const BscTestnetConfig = {
+  aclContractAddress: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
+  kmsContractAddress: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
+  inputVerifierContractAddress: "0xDd378841F0125656b97818d9d371e1027Df4c424",
+  verifyingContractAddressDecryption: "0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478",
+  verifyingContractAddressInputVerification: "0x483b9dE06E4E4C7D35CCf5837A1668487406D955",
+  chainId: 97,
+  gatewayChainId: 10901,
+  relayerUrl: "https://relayer.testnet.zama.org",
+};
+
+const RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
+const BSC_TESTNET_CHAIN_ID = 97n;
 // Set at build time: VITE_CONTRACT_ADDRESS=0x... npm run build
 const CONTRACT_ADDRESS =
   (import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined) ||
@@ -14,12 +28,12 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 const readProvider = new ethers.JsonRpcProvider(RPC_URL);
-const readContract = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, readProvider);
+const readContract = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, readProvider);
 
 let signer: ethers.Signer | null = null;
 let userAddress = "";
 let sdk: Awaited<ReturnType<typeof createInstance>> | null = null;
-let roundsCache: number[] = [];
+let salesCache: number[] = [];
 
 function setStatus(el: HTMLElement, msg: string, kind: "" | "err" | "ok" = "") {
   el.textContent = msg;
@@ -27,7 +41,7 @@ function setStatus(el: HTMLElement, msg: string, kind: "" | "err" | "ok" = "") {
 }
 
 async function getSdk() {
-  if (!sdk) sdk = await createInstance({ ...SepoliaConfig, network: RPC_URL });
+  if (!sdk) sdk = await createInstance({ ...BscTestnetConfig, network: RPC_URL });
   return sdk;
 }
 
@@ -40,17 +54,27 @@ async function connect() {
   try {
     const provider = new ethers.BrowserProvider(eth as ethers.Eip1193Provider);
     const network = await provider.getNetwork();
-    if (network.chainId !== SEPOLIA_CHAIN_ID) {
-      await provider.send("wallet_switchEthereumChain", [{ chainId: "0xaa36a7" }]);
+    if (network.chainId !== BSC_TESTNET_CHAIN_ID) {
+      try {
+        await provider.send("wallet_switchEthereumChain", [{ chainId: "0x61" }]);
+      } catch {
+        await provider.send("wallet_addEthereumChain", [{
+          chainId: "0x61",
+          chainName: "BNB Smart Chain Testnet",
+          nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+          rpcUrls: [RPC_URL],
+          blockExplorerUrls: ["https://testnet.bscscan.com"],
+        }]);
+      }
     }
     signer = await provider.getSigner();
     userAddress = await signer.getAddress();
     ($("connectBtn") as HTMLButtonElement).textContent = short(userAddress);
     const badge = $("networkBadge");
-    badge.textContent = "Sepolia · connected";
+    badge.textContent = "BSC testnet · connected";
     badge.classList.add("ok");
     setStatus($("appStatus"), `Connected as ${userAddress}`, "ok");
-    await loadRounds();
+    await loadSales();
   } catch (e) {
     setStatus($("appStatus"), `Connect failed: ${(e as Error).message}`, "err");
   }
@@ -64,80 +88,80 @@ function fmtCountdown(deadline: bigint): string {
   return `${m}m ${s}s left`;
 }
 
-async function loadRounds() {
+async function loadSales() {
   const box = $("rounds");
   if (CONTRACT_ADDRESS.startsWith("0x0000")) {
-    box.innerHTML = `<p class="muted">Contract address not set yet — this build is waiting for the Sepolia deployment.</p>`;
+    box.innerHTML = `<p class="muted">Contract address not set yet — this build is waiting for the BSC testnet deployment.</p>`;
     ($("contractAddr") as HTMLElement).textContent = "not deployed yet";
     return;
   }
   ($("contractAddr") as HTMLElement).textContent = CONTRACT_ADDRESS;
   try {
-    const count = Number(await readContract.roundCount());
-    roundsCache = Array.from({ length: count }, (_, i) => i).reverse();
+    const count = Number(await readContract.saleCount());
+    salesCache = Array.from({ length: count }, (_, i) => i).reverse();
     if (count === 0) {
-      box.innerHTML = `<p class="muted">No rounds yet — create the first one above.</p>`;
+      box.innerHTML = `<p class="muted">No sales yet — open the first allocation sale above.</p>`;
       return;
     }
     box.innerHTML = "";
-    for (const id of roundsCache) {
-      const el = await renderRound(id);
+    for (const id of salesCache) {
+      const el = await renderSale(id);
       box.appendChild(el);
     }
   } catch (e) {
-    setStatus($("appStatus"), `Failed to load rounds: ${(e as Error).message}`, "err");
+    setStatus($("appStatus"), `Failed to load sales: ${(e as Error).message}`, "err");
   }
 }
 
-async function renderRound(id: number): Promise<HTMLElement> {
-  const r = await readContract.getRound(id);
-  const [creator, prize, deadline, bidderCount, resolutionRequested, resolved, winner, winningBid, claimed] = r as unknown as [
-    string, bigint, bigint, bigint, boolean, boolean, string, number, boolean,
+async function renderSale(id: number): Promise<HTMLElement> {
+  const r = await readContract.getSale(id);
+  const [creator, prize, deadline, bidderCount, resolutionRequested, resolved, winner, winningBid, claimed, slotCount, tokenSymbol] = r as unknown as [
+    string, bigint, bigint, bigint, boolean, boolean, string, number, boolean, number, string,
   ];
-  const bidders: string[] = await readContract.getBidders(id);
+  const bidders: string[] = await readContract.getParticipants(id);
   const myBid = userAddress
-    ? localStorage.getItem(`shadowbid:round:${id}:${userAddress.toLowerCase()}`)
+    ? localStorage.getItem(`shadowsale:sale:${id}:${userAddress.toLowerCase()}`)
     : null;
 
   const el = document.createElement("div");
   el.className = "round";
   const status = resolved ? "done" : resolutionRequested ? "ended" : Date.now() < Number(deadline) * 1000 ? "open" : "ended";
   const statusLabel = resolved
-    ? claimed ? "resolved · claimed" : "resolved · prize waiting"
+    ? claimed ? "resolved · claimed" : "resolved · allocation waiting"
     : resolutionRequested
       ? "resolving…"
       : status === "open"
-        ? "open for bids"
+        ? "open for sealed bids"
         : "ended · needs resolve";
 
   el.innerHTML = `
-    <header><h3>Round #${id}</h3><span class="pill ${status}">${statusLabel}</span></header>
+    <header><h3>Sale #${id} · ${tokenSymbol} · ${slotCount} slots</h3><span class="pill ${status}">${statusLabel}</span></header>
     <div class="kv">
-      <span>Prize <b>${ethers.formatEther(prize)} ETH</b></span>
+      <span>Allocation credit <b>${ethers.formatEther(prize)} tBNB</b></span>
       <span>Deadline <b>${new Date(Number(deadline) * 1000).toLocaleString()}</b> · ${fmtCountdown(deadline)}</span>
-      <span>Bidders <b>${bidderCount}</b></span>
-      <span>Creator <b>${short(creator)}</b></span>
+      <span>Participants <b>${bidderCount}</b></span>
+      <span>Issuer <b>${short(creator)}</b></span>
     </div>
     ${
       resolved
         ? winner === ethers.ZeroAddress
-          ? `<p>Winner: <b>nobody</b> — the house reserve (or no eligible bid) won. The pot returns to the creator.</p>`
-          : `<p>Winner: <span class="winner">${short(winner)}</span> with bid <span class="winner">${winningBid}</span></p>`
+          ? `<p>Winner: <b>nobody</b> — the issuer floor (or no eligible bid) won. The credit returns to the issuer.</p>`
+          : `<p>Winner: <span class="winner">${short(winner)}</span> with sealed price <span class="winner">${winningBid}</span></p>`
         : ""
     }
     <div class="bidders">
       ${bidders
         .map((b, i) => {
-          const who = b === ethers.ZeroAddress ? "house reserve" : short(b);
+          const who = b === ethers.ZeroAddress ? "issuer floor (sealed)" : short(b);
           const you = b.toLowerCase() === userAddress.toLowerCase() ? " (you)" : "";
           const val =
             resolved && winner.toLowerCase() === b.toLowerCase() && b !== ethers.ZeroAddress
-              ? `bid ${winningBid}`
-              : "bid sealed";
-          const mine = myBid && b.toLowerCase() === userAddress.toLowerCase() ? ` · your sealed bid: ${myBid} (only you see this)` : "";
+              ? `price ${winningBid}`
+              : "price sealed";
+          const mine = myBid && b.toLowerCase() === userAddress.toLowerCase() ? ` · your sealed price: ${myBid} (only you see this)` : "";
           return `<div>#${i} ${who}${you} — ${val}${mine}</div>`;
         })
-        .join("") || "<div>No bids yet.</div>"}
+        .join("") || "<div>No sealed bids yet.</div>"}
     </div>
     <div class="actions"></div>`;
 
@@ -148,25 +172,25 @@ async function renderRound(id: number): Promise<HTMLElement> {
     input.type = "number";
     input.min = "1";
     input.max = "1000";
-    input.placeholder = "your bid 1–1000";
+    input.placeholder = "your sealed price 1–1000";
     const btn = document.createElement("button");
     btn.className = "btn primary small";
-    btn.textContent = "Seal bid";
+    btn.textContent = "Seal price bid";
     btn.onclick = () => placeBid(id, Number(input.value), el);
     actions.append(input, btn);
   }
   if (!resolved && status === "ended" && !resolutionRequested) {
     const btn = document.createElement("button");
     btn.className = "btn small";
-    btn.textContent = "Resolve round";
-    btn.onclick = () => resolveRound(id, el);
+    btn.textContent = "Resolve sale";
+    btn.onclick = () => resolveSale(id, el);
     actions.append(btn);
   }
   if (resolutionRequested && !resolved) {
     const btn = document.createElement("button");
     btn.className = "btn primary small";
     btn.textContent = "Finalize (public decrypt)";
-    btn.onclick = () => finalizeRound(id, el);
+    btn.onclick = () => finalizeSale(id, el);
     actions.append(btn);
   }
   if (resolved && !claimed) {
@@ -177,13 +201,13 @@ async function renderRound(id: number): Promise<HTMLElement> {
     if (canClaim) {
       const btn = document.createElement("button");
       btn.className = "btn primary small";
-      btn.textContent = winner === ethers.ZeroAddress ? "Reclaim pot" : "Claim prize";
-      btn.onclick = () => claimPrize(id, el);
+      btn.textContent = winner === ethers.ZeroAddress ? "Reclaim credit" : "Claim allocation";
+      btn.onclick = () => claimAllocation(id, el);
       actions.append(btn);
     } else {
       const note = document.createElement("span");
       note.className = "muted";
-      note.textContent = "Prize is waiting for the winner to claim.";
+      note.textContent = "Allocation credit is waiting for the winner to claim.";
       actions.append(note);
     }
   }
@@ -200,80 +224,80 @@ async function needSigner(el: HTMLElement): Promise<ethers.Signer | null> {
   return signer;
 }
 
-async function placeBid(roundId: number, value: number, el: HTMLElement) {
+async function placeBid(saleId: number, value: number, el: HTMLElement) {
   const s = await needSigner(el);
   if (!s) return;
   if (!Number.isInteger(value) || value < 1 || value > 1000) {
-    setStatus($("appStatus"), "Bid must be a whole number from 1 to 1000.", "err");
+    setStatus($("appStatus"), "Sealed price must be a whole number from 1 to 1000.", "err");
     return;
   }
   try {
-    setStatus($("appStatus"), "Encrypting your bid in the browser…");
+    setStatus($("appStatus"), "Encrypting your sealed price in the browser…");
     const inst = await getSdk();
     const input = inst.createEncryptedInput(CONTRACT_ADDRESS, userAddress);
     input.add32(value);
     const enc = await input.encrypt();
-    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, s);
-    setStatus($("appStatus"), "Sending sealed bid… (the chain only ever sees a ciphertext)");
-    const tx = await c.placeBid(roundId, enc.handles[0], enc.inputProof);
+    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
+    setStatus($("appStatus"), "Sending sealed price bid… (the chain only ever sees a ciphertext)");
+    const tx = await c.placeSealedBid(saleId, enc.handles[0], enc.inputProof);
     await tx.wait();
-    localStorage.setItem(`shadowbid:round:${roundId}:${userAddress.toLowerCase()}`, String(value));
-    setStatus($("appStatus"), `Bid sealed. Nobody can see it — not even the contract.`, "ok");
-    await loadRounds();
+    localStorage.setItem(`shadowsale:sale:${saleId}:${userAddress.toLowerCase()}`, String(value));
+    setStatus($("appStatus"), `Price sealed. Nobody can see it — no front-running, no whale-copying — not even the contract.`, "ok");
+    await loadSales();
   } catch (e) {
-    setStatus($("appStatus"), `Bid failed: ${(e as Error).message}`, "err");
+    setStatus($("appStatus"), `Sealed bid failed: ${(e as Error).message}`, "err");
   }
 }
 
-async function resolveRound(roundId: number, el: HTMLElement) {
+async function resolveSale(saleId: number, el: HTMLElement) {
   const s = await needSigner(el);
   if (!s) return;
   try {
-    setStatus($("appStatus"), "Resolving — the contract finds the highest unique bid homomorphically…");
-    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, s);
-    const tx = await c.resolve(roundId);
+    setStatus($("appStatus"), "Resolving — the contract finds the highest unique sealed price homomorphically…");
+    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
+    const tx = await c.resolve(saleId);
     await tx.wait();
-    setStatus($("appStatus"), "Resolved on-chain. Now finalize to publicly decrypt the winner.", "ok");
-    await loadRounds();
+    setStatus($("appStatus"), "Resolved on-chain. Now finalize to publicly decrypt the winning allocation.", "ok");
+    await loadSales();
   } catch (e) {
     setStatus($("appStatus"), `Resolve failed: ${(e as Error).message}`, "err");
   }
 }
 
-async function finalizeRound(roundId: number, el: HTMLElement) {
+async function finalizeSale(saleId: number, el: HTMLElement) {
   const s = await needSigner(el);
   if (!s) return;
   try {
-    setStatus($("appStatus"), "Asking the relayer to publicly decrypt the winner (KMS proof)…");
+    setStatus($("appStatus"), "Asking the relayer to publicly decrypt the winning allocation (KMS proof)…");
     const inst = await getSdk();
-    const cRead = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, readProvider);
-    const [bidHandle, indexHandle] = await cRead.getResultHandles(roundId);
+    const cRead = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, readProvider);
+    const [bidHandle, indexHandle] = await cRead.getResultHandles(saleId);
     const decrypted = await inst.publicDecrypt([bidHandle, indexHandle]);
-    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, s);
-    const tx = await c.finalizeResolution(roundId, decrypted.abiEncodedClearValues, decrypted.decryptionProof);
+    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
+    const tx = await c.finalizeResolution(saleId, decrypted.abiEncodedClearValues, decrypted.decryptionProof);
     await tx.wait();
     setStatus($("appStatus"), "Winner finalized and verified on-chain.", "ok");
-    await loadRounds();
+    await loadSales();
   } catch (e) {
     setStatus($("appStatus"), `Finalize failed: ${(e as Error).message}`, "err");
   }
 }
 
-async function claimPrize(roundId: number, el: HTMLElement) {
+async function claimAllocation(saleId: number, el: HTMLElement) {
   const s = await needSigner(el);
   if (!s) return;
   try {
-    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, s);
-    const tx = await c.claimPrize(roundId);
+    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
+    const tx = await c.claimAllocation(saleId);
     await tx.wait();
-    setStatus($("appStatus"), "Prize claimed.", "ok");
-    await loadRounds();
+    setStatus($("appStatus"), "Allocation credit claimed.", "ok");
+    await loadSales();
   } catch (e) {
     setStatus($("appStatus"), `Claim failed: ${(e as Error).message}`, "err");
   }
 }
 
-async function createRound() {
+async function createSale() {
   const s = await needSigner($("createCard"));
   if (!s) return;
   const prizeEth = ($("prizeInput") as HTMLInputElement).value;
@@ -281,15 +305,15 @@ async function createRound() {
   const reserveRaw = ($("reserveInput") as HTMLInputElement).value;
   const statusEl = $("createStatus");
   try {
-    if (!prizeEth || Number(prizeEth) <= 0) throw new Error("Prize must be more than 0 ETH.");
+    if (!prizeEth || Number(prizeEth) <= 0) throw new Error("Allocation credit must be more than 0 tBNB.");
     if (!Number.isInteger(durationMin) || durationMin < 1) throw new Error("Duration must be at least 1 minute.");
     const hasReserve = reserveRaw !== "";
     let reserveHandle = ethers.ZeroHash;
     let reserveProof = "0x";
     if (hasReserve) {
       const rv = Number(reserveRaw);
-      if (!Number.isInteger(rv) || rv < 1 || rv > 1000) throw new Error("Reserve must be 1–1000.");
-      setStatus(statusEl, "Encrypting the house reserve…");
+      if (!Number.isInteger(rv) || rv < 1 || rv > 1000) throw new Error("Floor price must be 1–1000.");
+      setStatus(statusEl, "Encrypting the issuer floor price…");
       const inst = await getSdk();
       const input = inst.createEncryptedInput(CONTRACT_ADDRESS, userAddress);
       input.add32(rv);
@@ -297,21 +321,23 @@ async function createRound() {
       reserveHandle = ethers.hexlify(enc.handles[0]);
       reserveProof = ethers.hexlify(enc.inputProof);
     }
-    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_BID_ABI, s);
-    setStatus(statusEl, "Creating round…");
-    const tx = await c.createRound(durationMin * 60, hasReserve, reserveHandle, reserveProof, {
+    const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
+    setStatus(statusEl, "Opening sale…");
+    const slotCount = Number(($("slotInput") as HTMLInputElement).value) || 100;
+    const tokenSymbol = (($("tokenInput") as HTMLInputElement).value || "SHDW").slice(0, 12);
+    const tx = await c.createSale(durationMin * 60, slotCount, tokenSymbol, hasReserve, reserveHandle, reserveProof, {
       value: ethers.parseEther(prizeEth),
     });
     await tx.wait();
-    setStatus(statusEl, "Round created.", "ok");
-    await loadRounds();
+    setStatus(statusEl, "Sale opened.", "ok");
+    await loadSales();
   } catch (e) {
-    setStatus(statusEl, `Create failed: ${(e as Error).message}`, "err");
+    setStatus(statusEl, `Open sale failed: ${(e as Error).message}`, "err");
   }
 }
 
 $("connectBtn").addEventListener("click", connect);
-$("createBtn").addEventListener("click", createRound);
-$("refreshBtn").addEventListener("click", loadRounds);
-setInterval(loadRounds, 20000);
-loadRounds();
+$("createBtn").addEventListener("click", createSale);
+$("refreshBtn").addEventListener("click", loadSales);
+setInterval(loadSales, 20000);
+loadSales();

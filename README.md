@@ -1,13 +1,24 @@
+# Shadow Sale (Season 6) / Shadow Bid (Season 5)
+
+**Season 6 — confidential finance on BNB Chain:** Shadow Sale is a
+sealed-bid token sale allocation where nobody can front-run or copy a
+whale's price. Only the winning allocation is ever revealed; losing
+prices stay sealed forever. See [docs/SEASON6.md](docs/SEASON6.md) for
+the design, official BSC testnet config, and status checklist.
+Branch `season6-bsc`; BSC testnet deploy + demo pending tBNB faucet.
+
+---
+
 # Shadow Bid
 
 **The sealed-bid auction nobody can spy on.** A confidential game built on the
 [Zama Protocol](https://www.zama.org/) (FHEVM) for the Zama Developer Program
 Mainnet Season 5: Confidential Gaming.
 
-- **Live demo:** https://stellar29.github.io/shadow-bid/ (Sepolia testnet)
-- **Contract (Sepolia):** _not deployed yet — deployer awaiting faucet funding, see
-  [docs/FAUCET-BLOCKER.md](docs/FAUCET-BLOCKER.md)_
-- **Etherscan:** _added after deploy_
+- **Live demo:** https://stellarlumens29.github.io/shadow-bid/ (Sepolia testnet)
+- **Contract (Sepolia):** `0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A`
+- **Etherscan:** https://sepolia.etherscan.io/address/0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A
+- **Sepolia end-to-end test:** [docs/TEST-SEPOLIA.md](docs/TEST-SEPOLIA.md)
 
 ## What it is
 

@@ -25,7 +25,7 @@ const KEY_FILE = path.join(__dirname, "..", "deployer.key");
 const ABI_FILE = path.join(__dirname, "..", "artifacts", "contracts", "ShadowBid.sol", "ShadowBid.json");
 
 const PRIZE = ethers.parseEther("0.01");
-const FUND_BIDDER = ethers.parseEther("0.005");
+const FUND_BIDDER = ethers.parseEther("0.002");
 const BIDS = [
   { name: "alice", bid: 700 },
   { name: "bob", bid: 500 },
@@ -56,7 +56,7 @@ async function main() {
   // Fresh bidder wallets (in-memory only, never saved).
   const bidders = BIDS.map((b) => ({ ...b, wallet: ethers.Wallet.createRandom().connect(provider) }));
   for (const b of bidders) {
-    out(`Funding ${b.name} ${b.wallet.address} with 0.005 ETH...`);
+    out(`Funding ${b.name} ${b.wallet.address} with 0.002 ETH...`);
     const tx = await deployer.sendTransaction({ to: b.wallet.address, value: FUND_BIDDER });
     await tx.wait();
   }
@@ -65,12 +65,12 @@ async function main() {
   const reserveInput = instance.createEncryptedInput(contractAddress, deployer.address);
   reserveInput.add32(500);
   const reserveEnc = await reserveInput.encrypt();
-  out("Creating round (prize 0.01 ETH, 90s window, reserve 500)...");
+  out("Creating round (prize 0.01 ETH, 180s window, reserve 500)...");
   let tx = await contract
     .connect(deployer)
-    .createRound(90, true, reserveEnc.handles[0], reserveEnc.inputProof, { value: PRIZE });
+    .createRound(180, true, reserveEnc.handles[0], reserveEnc.inputProof, { value: PRIZE });
   const createReceipt = await tx.wait();
-  const roundId = 0; // first round on a fresh deploy; override with ROUND_ID env if re-running
+  const roundId = Number(await contract.roundCount()) - 1; // round just created
   out(`Round ${roundId} created in tx ${createReceipt.hash}`);
 
   // 2. Place the three sealed bids.
@@ -102,7 +102,7 @@ async function main() {
   out(`Result handles: bid ${bidHandle} index ${indexHandle}`);
   out("Requesting publicDecrypt from the relayer (KMS, can take a minute)...");
   const decrypted = await instance.publicDecrypt([bidHandle, indexHandle]);
-  out(`  clearValues: ${JSON.stringify(decrypted.clearValues)}`);
+  out(`  clearValues: ${JSON.stringify(decrypted.clearValues, (k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
   tx = await contract
     .connect(deployer)
     .finalizeResolution(roundId, decrypted.abiEncodedClearValues, decrypted.decryptionProof);
@@ -124,7 +124,7 @@ async function main() {
   const beforeBal = await provider.getBalance(carol.wallet.address);
   tx = await contract.connect(carol.wallet).claimPrize(roundId);
   const claimReceipt = await tx.wait();
-  const gasCost = claimReceipt.gasUsed * (tx.gasPrice ?? 0n);
+  const gasCost = claimReceipt.gasUsed * claimReceipt.gasPrice;
   const afterBal = await provider.getBalance(carol.wallet.address);
   const received = afterBal - beforeBal + gasCost;
   out(`Carol claimed ${ethers.formatEther(received)} ETH (expected 0.01), tx ${claimReceipt.hash}`);
@@ -148,7 +148,7 @@ async function main() {
   const doc = path.join(__dirname, "..", "docs", "TEST-SEPOLIA.md");
   const stamp = new Date().toISOString();
   fs.mkdirSync(path.dirname(doc), { recursive: true });
-  fs.appendFileSync(doc, `\n## Run ${stamp}\n\n- Contract: ${contractAddress}\n- Round: prize 0.01 ETH, reserve 500, bids alice 700 / bob 500 / carol 900\n- Winner: carol (${carol.wallet.address}), winning bid 900\n- Resolve gas: ${resolveReceipt.gasUsed}, finalize gas: ${finReceipt.gasUsed}, claim gas: ${claimReceipt.gasUsed}\n- Loser bid handle not publicly decryptable: verified\n- Etherscan: https://sepolia.etherscan.io/address/${contractAddress}\n`);
+  fs.appendFileSync(doc, `\n## Run ${stamp}\n\n- Contract: ${contractAddress}\n- Round ${roundId}: prize 0.01 ETH, reserve 500, bids alice 700 / bob 500 / carol 900\n- Winner: carol (${carol.wallet.address}), winning bid 900\n- Resolve gas: ${resolveReceipt.gasUsed}, finalize gas: ${finReceipt.gasUsed}, claim gas: ${claimReceipt.gasUsed}\n- Loser bid handle not publicly decryptable: verified\n- Etherscan: https://sepolia.etherscan.io/address/${contractAddress}\n`);
   out(`Results appended to docs/TEST-SEPOLIA.md`);
 }
 

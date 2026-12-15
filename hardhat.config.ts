@@ -29,6 +29,8 @@ const DEPLOYER_KEY: string | undefined = (() => {
 })();
 // Free public Sepolia RPC (no API key needed). Backup: https://1rpc.io/sepolia
 const SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
+// Free public BSC testnet RPC (chain 97). Backup: https://bsc-testnet-dataseed.bnbchain.org
+const BSC_TESTNET_RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
 
 const config: HardhatUserConfig = {
   defaultNetwork: "hardhat",
@@ -65,6 +67,11 @@ const config: HardhatUserConfig = {
       accounts: DEPLOYER_KEY ? [DEPLOYER_KEY] : { mnemonic: MNEMONIC, path: "m/44'/60'/0'/0/", count: 10 },
       chainId: 11155111,
       url: SEPOLIA_RPC_URL,
+    },
+    bscTestnet: {
+      accounts: DEPLOYER_KEY ? [DEPLOYER_KEY] : { mnemonic: MNEMONIC, path: "m/44'/60'/0'/0/", count: 10 },
+      chainId: 97,
+      url: BSC_TESTNET_RPC_URL,
     },
   },
   paths: {
