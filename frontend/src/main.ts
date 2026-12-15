@@ -34,6 +34,7 @@ let signer: ethers.Signer | null = null;
 let userAddress = "";
 let sdk: Awaited<ReturnType<typeof createInstance>> | null = null;
 let salesCache: number[] = [];
+let isDemoWallet = false;
 
 function setStatus(el: HTMLElement, msg: string, kind: "" | "err" | "ok" = "") {
   el.textContent = msg;
@@ -95,7 +96,7 @@ async function connect() {
     const link = $("metamaskLink") as HTMLAnchorElement;
     link.href = dapp;
     link.style.display = "";
-    setStatus($("appStatus"), "No wallet in this browser — tap Open in MetaMask, or open this page inside your wallet app browser.", "err");
+    setStatus($("appStatus"), "No wallet in this browser — tap Use demo wallet to connect instantly, or Open in MetaMask.", "err");
     return;
   }
   connecting = true;
@@ -153,6 +154,45 @@ async function connect() {
   }
 }
 
+
+const DEMO_KEY_STORAGE = "shadowsale:demo-wallet-key";
+async function refreshDemoBalance() {
+  if (!isDemoWallet || !userAddress) return;
+  try {
+    const bal = await readProvider.getBalance(userAddress);
+    $("demoBalance").textContent = ethers.formatEther(bal);
+  } catch { /* balance refresh is best-effort */ }
+}
+async function connectDemo() {
+  try {
+    let pk = localStorage.getItem(DEMO_KEY_STORAGE);
+    let wallet: ethers.Wallet | ethers.HDNodeWallet;
+    if (pk) {
+      wallet = new ethers.Wallet(pk);
+    } else {
+      wallet = ethers.Wallet.createRandom();
+      pk = wallet.privateKey;
+      // Burner key stays in this browser's localStorage only, never sent anywhere.
+      localStorage.setItem(DEMO_KEY_STORAGE, pk);
+    }
+    signer = wallet.connect(readProvider);
+    userAddress = wallet.address;
+    isDemoWallet = true;
+    const badge = $("networkBadge");
+    badge.textContent = "BSC testnet \u00b7 demo wallet";
+    badge.classList.add("ok");
+    ($("connectBtn") as HTMLButtonElement).textContent = short(userAddress);
+    ($("demoBtn") as HTMLButtonElement).textContent = "Demo wallet connected";
+    $("demoPanel").style.display = "";
+    $("demoAddr").textContent = userAddress;
+    await refreshDemoBalance();
+    setStatus($("appStatus"), `Connected with demo wallet ${userAddress} \u2014 fund it with tBNB from the faucet to send transactions.`, "ok");
+    await loadSales();
+  } catch (e) {
+    setStatus($("appStatus"), `Demo wallet failed: ${(e as Error).message}`, "err");
+  }
+}
+
 function fmtCountdown(deadline: bigint): string {
   const left = Number(deadline) * 1000 - Date.now();
   if (left <= 0) return "ended";
@@ -162,6 +202,7 @@ function fmtCountdown(deadline: bigint): string {
 }
 
 async function loadSales() {
+  void refreshDemoBalance();
   const box = $("rounds");
   if (CONTRACT_ADDRESS.startsWith("0x0000")) {
     box.innerHTML = `<p class="muted">Contract address not set yet — this build is waiting for the BSC testnet deployment.</p>`;
@@ -289,8 +330,8 @@ async function renderSale(id: number): Promise<HTMLElement> {
 
 async function needSigner(el: HTMLElement): Promise<ethers.Signer | null> {
   if (!signer) {
-    setStatus($("appStatus"), "Connect your wallet first.", "err");
     await connect();
+    if (!signer) await connectDemo();
   }
   if (!signer) return null;
   void el;
@@ -410,6 +451,8 @@ async function createSale() {
 }
 
 $("connectBtn").addEventListener("click", connect);
+$("demoBtn").addEventListener("click", connectDemo);
+$("copyDemoBtn").addEventListener("click", async () => { if (userAddress) { await navigator.clipboard.writeText(userAddress); setStatus($("appStatus"), "Demo wallet address copied.", "ok"); } });
 $("createBtn").addEventListener("click", createSale);
 $("refreshBtn").addEventListener("click", loadSales);
 setInterval(loadSales, 20000);

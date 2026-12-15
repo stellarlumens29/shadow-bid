@@ -15,9 +15,18 @@
       <div class="wallet">
         <span id="networkBadge" class="badge">not connected</span>
         <button id="connectBtn" class="btn primary">Connect wallet</button>
+        <button id="demoBtn" class="btn">Use demo wallet</button>
         <a id="metamaskLink" class="btn" style="display:none" href="#">Open in MetaMask</a>
       </div>
     </header>
+    <section id="demoPanel" class="card" style="display:none">
+      <h2>Demo wallet (burner, testnet only)</h2>
+      <p class="muted">Generated in your browser. The key never leaves this device — never send real funds to it.</p>
+      <p>Address: <code id="demoAddr">—</code></p>
+      <p>Balance: <b id="demoBalance">—</b> tBNB</p>
+      <button id="copyDemoBtn" class="btn small">Copy address</button>
+      <a class="btn small" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">Get tBNB from BNB Chain faucet</a>
+    </section>
 
     <main>
       <section class="hero">
