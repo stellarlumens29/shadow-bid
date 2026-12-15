@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shadow Sale — sealed-bid token sale allocation on BNB Chain</title>
+    <script type="module" crossorigin src="./assets/index-nLEgw30M.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Dl_-bAWg.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">SHADOW SALE</span>
+        <span class="tag">sealed-bid token sale allocation · Zama Protocol · BNB Smart Chain testnet</span>
+      </div>
+      <div class="wallet">
+        <span id="networkBadge" class="badge">not connected</span>
+        <button id="connectBtn" class="btn primary">Connect wallet</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Nobody sees your price until the sale closes.</h1>
+        <p>
+          Public bids break token sales: whales get copied, snipers front-run the clearing
+          price by one tick, and every small buyer reveals their whole demand curve.
+          Shadow Sale seals every price with FHE — the allocation is computed on
+          ciphertexts and only the winning allocation is ever revealed. Losing prices
+          stay sealed forever. Built on the Zama Protocol, live on BNB Smart Chain testnet.
+        </p>
+        <ol class="how">
+          <li><b>1 · Seal it</b> — pick your price 1–1000. It is encrypted before it leaves your browser.</li>
+          <li><b>2 · Wait</b> — nobody, not even the contract or the issuer, can see any price while the sale runs.</li>
+          <li><b>3 · Allocate</b> — after the deadline anyone resolves the sale. Only the winner and winning price are decrypted.</li>
+        </ol>
+        <p class="muted">
+          Example sale: an issuer opens <b>100 allocation slots</b> for token <b>SHDW</b> with a
+          sealed floor price. Alice seals 700, Bob seals 500, Carol seals 900. Bob ties the
+          floor, so neither is unique — Carol's 900 is the highest unique price and wins the
+          allocation. Copying Carol's exact price would cancel both bids instead of stealing
+          the slot: that is the anti-copy mechanism. Nobody ever learns what Alice or Bob bid.
+        </p>
+      </section>
+
+      <section class="card" id="createCard">
+        <h2>Open an allocation sale</h2>
+        <p class="muted">Fund the allocation credit (tBNB) the winner claims. Optional issuer
+        floor: a sealed floor price — beat it with a unique price or no allocation is made
+        and the credit returns to you. The floor is revealed only if it wins.</p>
+        <div class="form">
+          <label>Allocation credit (tBNB) <input id="prizeInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
+          <label>Sale window (minutes) <input id="durationInput" type="number" min="1" max="10080" value="60" /></label>
+          <label>Allocation slots <input id="slotInput" type="number" min="1" max="100000" value="100" /></label>
+          <label>Token symbol <input id="tokenInput" type="text" maxlength="12" value="SHDW" /></label>
+          <label>Issuer floor price (1–1000, optional) <input id="reserveInput" type="number" min="1" max="1000" placeholder="none" /></label>
+          <button id="createBtn" class="btn primary">Open sale</button>
+        </div>
+        <p id="createStatus" class="status"></p>
+      </section>
+
+      <section>
+        <div class="rounds-head">
+          <h2>Allocation sales</h2>
+          <button id="refreshBtn" class="btn">Refresh</button>
+        </div>
+        <div id="rounds"></div>
+        <p id="appStatus" class="status"></p>
+      </section>
+
+      <footer class="muted">
+        Sealed prices are price units, not escrowed funds — a bid costs nothing but gas, so no
+        price can ever be traced to a wallet balance. One sealed bid per address per sale.
+        Highest unique sealed price wins the allocation. Contract: <code id="contractAddr">—</code>
+        · <a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">BscScan testnet</a>
+      </footer>
+    </main>
+
+  </body>
+</html>
