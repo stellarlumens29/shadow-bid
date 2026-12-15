@@ -4,10 +4,10 @@
 [Zama Protocol](https://www.zama.org/) (FHEVM) for the Zama Developer Program
 Mainnet Season 5: Confidential Gaming.
 
-- **Live demo:** https://stellar29.github.io/shadow-bid/ (Sepolia testnet)
-- **Contract (Sepolia):** _not deployed yet — deployer awaiting faucet funding, see
-  [docs/FAUCET-BLOCKER.md](docs/FAUCET-BLOCKER.md)_
-- **Etherscan:** _added after deploy_
+- **Live demo:** https://stellarlumens29.github.io/shadow-bid/ (Sepolia testnet)
+- **Contract (Sepolia):** `0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A`
+- **Etherscan:** https://sepolia.etherscan.io/address/0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A
+- **Sepolia end-to-end test:** [docs/TEST-SEPOLIA.md](docs/TEST-SEPOLIA.md)
 
 ## What it is
 
