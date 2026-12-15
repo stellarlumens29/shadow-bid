@@ -7,84 +7,87 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header class="topbar">
+    <header class="telemetry">
       <div class="brand">
-        <span class="logo">SHADOW SALE</span>
-        <span class="tag">sealed-bid token sale allocation · Zama Protocol · BNB Smart Chain testnet</span>
+        <span class="logo">SHADOW&nbsp;SALE</span>
+        <span class="tag">SEALED-BID ALLOCATION / ZAMA PROTOCOL / BNB TESTNET</span>
       </div>
       <div class="wallet">
-        <span id="networkBadge" class="badge">not connected</span>
-        <button id="connectBtn" class="btn primary">Connect wallet</button>
-        <button id="demoBtn" class="btn">Use demo wallet</button>
-        <a id="metamaskLink" class="btn" style="display:none" href="#">Open in MetaMask</a>
+        <span id="networkBadge" class="badge">NOT CONNECTED</span>
+        <div class="split-pill">
+          <button id="connectBtn" class="btn btn-black">Connect wallet</button>
+          <button id="demoBtn" class="btn btn-yellow">Instant demo burner</button>
+        </div>
+        <a id="metamaskLink" class="btn btn-ghost" style="display:none" href="#">Open in MetaMask</a>
       </div>
     </header>
-    <section id="demoPanel" class="card" style="display:none">
-      <h2>Demo wallet (burner, testnet only)</h2>
-      <p class="muted">Generated in your browser. The key never leaves this device — never send real funds to it.</p>
-      <p>Address: <code id="demoAddr">—</code></p>
-      <p>Balance: <b id="demoBalance">—</b> tBNB</p>
-      <button id="copyDemoBtn" class="btn small">Copy address</button>
-      <a class="btn small" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">Get tBNB from BNB Chain faucet</a>
+
+    <section id="demoPanel" class="demo-panel" style="display:none">
+      <div>
+        <p class="kicker">DEMO WALLET — BURNER / TESTNET ONLY</p>
+        <p class="muted">Generated in your browser. The key never leaves this device — never send real funds to it.</p>
+        <p class="mono">ADDRESS <code id="demoAddr">—</code></p>
+        <p class="mono">BALANCE <b id="demoBalance">—</b> tBNB</p>
+      </div>
+      <div class="demo-actions">
+        <button id="copyDemoBtn" class="btn btn-black small">Copy address</button>
+        <a class="btn btn-yellow small" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">Get tBNB faucet</a>
+      </div>
     </section>
 
     <main>
-      <section class="hero">
-        <h1>Nobody sees your price until the sale closes.</h1>
-        <p>
-          Public bids break token sales: whales get copied, snipers front-run the clearing
-          price by one tick, and every small buyer reveals their whole demand curve.
-          Shadow Sale seals every price with FHE — the allocation is computed on
-          ciphertexts and only the winning allocation is ever revealed. Losing prices
-          stay sealed forever. Built on the Zama Protocol, live on BNB Smart Chain testnet.
-        </p>
-        <ol class="how">
-          <li><b>1 · Seal it</b> — pick your price 1–1000. It is encrypted before it leaves your browser.</li>
-          <li><b>2 · Wait</b> — nobody, not even the contract or the issuer, can see any price while the sale runs.</li>
-          <li><b>3 · Allocate</b> — after the deadline anyone resolves the sale. Only the winner and winning price are decrypted.</li>
-        </ol>
-        <p class="muted">
-          Example sale: an issuer opens <b>100 allocation slots</b> for token <b>SHDW</b> with a
-          sealed floor price. Alice seals 700, Bob seals 500, Carol seals 900. Bob ties the
-          floor, so neither is unique — Carol's 900 is the highest unique price and wins the
-          allocation. Copying Carol's exact price would cancel both bids instead of stealing
-          the slot: that is the anti-copy mechanism. Nobody ever learns what Alice or Bob bid.
-        </p>
+      <section class="split">
+        <article class="dossier">
+          <p class="kicker">DOSSIER 01 — CONFIDENTIAL FINANCE</p>
+          <h1>Nobody sees<br/>your price<br/><mark>until it closes.</mark></h1>
+          <p class="lede">Public bids break token sales: whales get copied, snipers front-run by one tick, small buyers reveal their whole demand curve. Shadow Sale seals every price with FHE. Allocation is computed on ciphertexts. Only the winner is revealed. Losing prices stay sealed forever.</p>
+          <ol class="phase-rail">
+            <li><span>01</span><b>SEAL</b><small>Price encrypted in your browser, 1–1000.</small></li>
+            <li><span>02</span><b>COMPUTE</b><small>Highest unique price found on ciphertext.</small></li>
+            <li><span>03</span><b>REVEAL</b><small>Winner + winning price decrypted only.</small></li>
+            <li><span>04</span><b>CLAIM</b><small>Allocation credit claimed by the winner.</small></li>
+          </ol>
+          <div class="example">
+            <p class="kicker">WORKED EXAMPLE</p>
+            <p>100 slots of <b>SHDW</b>, sealed floor. Alice seals 700, Bob 500, Carol 900. Bob ties the floor — neither is unique. Carol's 900 is the highest unique price and wins. Copying her exact price cancels both bids. Nobody learns what Alice or Bob bid.</p>
+          </div>
+          <div class="cipher-log" aria-label="Cipher ledger log">
+            <p class="kicker">CIPHER LEDGER</p>
+            <div id="cipherLog" class="mono"><div>awaiting sealed bid_</div></div>
+          </div>
+        </article>
+
+        <aside class="vault" id="createCard">
+          <p class="kicker light">THE VAULT — OPEN A SALE</p>
+          <h2>Open an<br/>allocation sale</h2>
+          <p class="vault-muted">Fund the allocation credit the winner claims. Optional sealed floor: beat it with a unique price or no allocation is made and the credit returns to you.</p>
+          <div class="form">
+            <label>ALLOCATION CREDIT (tBNB)<input id="prizeInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
+            <label>SALE WINDOW (MINUTES)<input id="durationInput" type="number" min="1" max="10080" value="60" /></label>
+            <label>ALLOCATION SLOTS<input id="slotInput" type="number" min="1" max="100000" value="100" /></label>
+            <label>TOKEN SYMBOL<input id="tokenInput" type="text" maxlength="12" value="SHDW" /></label>
+            <label>ISSUER FLOOR 1–1000 (OPTIONAL)<input id="reserveInput" type="number" min="1" max="1000" placeholder="none" /></label>
+            <div class="floor-redaction" aria-hidden="true"><span>FLOOR</span><i></i><span>SEALED</span></div>
+            <button id="createBtn" class="btn btn-yellow big">Open sale →</button>
+          </div>
+          <p id="createStatus" class="status"></p>
+        </aside>
       </section>
 
-      <section class="card" id="createCard">
-        <h2>Open an allocation sale</h2>
-        <p class="muted">Fund the allocation credit (tBNB) the winner claims. Optional issuer
-        floor: a sealed floor price — beat it with a unique price or no allocation is made
-        and the credit returns to you. The floor is revealed only if it wins.</p>
-        <div class="form">
-          <label>Allocation credit (tBNB) <input id="prizeInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
-          <label>Sale window (minutes) <input id="durationInput" type="number" min="1" max="10080" value="60" /></label>
-          <label>Allocation slots <input id="slotInput" type="number" min="1" max="100000" value="100" /></label>
-          <label>Token symbol <input id="tokenInput" type="text" maxlength="12" value="SHDW" /></label>
-          <label>Issuer floor price (1–1000, optional) <input id="reserveInput" type="number" min="1" max="1000" placeholder="none" /></label>
-          <button id="createBtn" class="btn primary">Open sale</button>
-        </div>
-        <p id="createStatus" class="status"></p>
-      </section>
-
-      <section>
+      <section class="sales">
         <div class="rounds-head">
-          <h2>Allocation sales</h2>
-          <button id="refreshBtn" class="btn">Refresh</button>
+          <div><p class="kicker">LIVE REGISTER</p><h2>Allocation sales</h2></div>
+          <button id="refreshBtn" class="btn btn-black">Refresh</button>
         </div>
-        <div id="rounds"></div>
-        <p id="appStatus" class="status"></p>
+        <div id="rounds"><div class="state-card"><p class="kicker">LOADING</p><p>Reading the vault register…</p></div></div>
+        <p id="appStatus" class="status" role="status"></p>
       </section>
 
-      <footer class="muted">
-        Sealed prices are price units, not escrowed funds — a bid costs nothing but gas, so no
-        price can ever be traced to a wallet balance. One sealed bid per address per sale.
-        Highest unique sealed price wins the allocation. Contract: <code id="contractAddr">—</code>
-        · <a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">BscScan testnet</a>
+      <footer>
+        <p>Sealed prices are price units, not escrowed funds — a bid costs nothing but gas. One sealed bid per address per sale. Highest unique sealed price wins.</p>
+        <p class="mono">CONTRACT <code id="contractAddr">—</code> · <a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">BscScan testnet</a> · @stellarlumens29</p>
       </footer>
     </main>
-
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

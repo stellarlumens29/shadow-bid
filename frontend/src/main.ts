@@ -39,6 +39,21 @@ let isDemoWallet = false;
 function setStatus(el: HTMLElement, msg: string, kind: "" | "err" | "ok" = "") {
   el.textContent = msg;
   el.className = `status ${kind}`;
+  if (msg) logCipher(msg);
+}
+function logCipher(msg: string) {
+  const box = document.getElementById("cipherLog");
+  if (!box) return;
+  const line = document.createElement("div");
+  line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+  box.prepend(line);
+  while (box.children.length > 8) box.lastChild?.remove();
+}
+function scramble(value: number): string {
+  let seed = value * 2654435761 >>> 0;
+  let out = "0x";
+  for (let i = 0; i < 40; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; out += "0123456789abcdef"[seed % 16]; }
+  return out;
 }
 
 async function getSdk() {
@@ -194,18 +209,16 @@ async function connectDemo() {
 }
 
 function fmtCountdown(deadline: bigint): string {
-  const left = Number(deadline) * 1000 - Date.now();
-  if (left <= 0) return "ended";
-  const m = Math.floor(left / 60000);
-  const s = Math.floor((left % 60000) / 1000);
-  return `${m}m ${s}s left`;
+  const left = Math.max(0, Number(deadline) * 1000 - Date.now());
+  const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / 60000), s = Math.floor(left % 60000 / 1000);
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 async function loadSales() {
   void refreshDemoBalance();
   const box = $("rounds");
   if (CONTRACT_ADDRESS.startsWith("0x0000")) {
-    box.innerHTML = `<p class="muted">Contract address not set yet — this build is waiting for the BSC testnet deployment.</p>`;
+    box.innerHTML = `<div class="state-card"><p class="kicker">ERROR</p><p>Contract address not set yet — this build is waiting for the BSC testnet deployment.</p></div>`;
     ($("contractAddr") as HTMLElement).textContent = "not deployed yet";
     return;
   }
@@ -214,7 +227,7 @@ async function loadSales() {
     const count = Number(await readContract.saleCount());
     salesCache = Array.from({ length: count }, (_, i) => i).reverse();
     if (count === 0) {
-      box.innerHTML = `<p class="muted">No sales yet — open the first allocation sale above.</p>`;
+      box.innerHTML = `<div class="state-card"><p class="kicker">EMPTY VAULT</p><p>The vault is sealed. Open the first sale.</p></div>`;
       return;
     }
     box.innerHTML = "";
@@ -223,6 +236,7 @@ async function loadSales() {
       box.appendChild(el);
     }
   } catch (e) {
+    if (!box.querySelector(".round")) box.innerHTML = `<div class="state-card"><p class="kicker">ERROR — RPC UNREACHABLE</p><p>Could not read the sale register. Check your connection and tap Refresh.</p></div>`;
     setStatus($("appStatus"), `Failed to load sales: ${(e as Error).message}`, "err");
   }
 }
@@ -248,63 +262,76 @@ async function renderSale(id: number): Promise<HTMLElement> {
         ? "open for sealed bids"
         : "ended · needs resolve";
 
+  const phase = resolved ? 3 : resolutionRequested || status === "ended" ? 2 : 0;
+  const slotVisual = Math.min(Number(slotCount), 50);
+  const filled = Math.min(Number(bidderCount), slotVisual);
   el.innerHTML = `
-    <header><h3>Sale #${id} · ${tokenSymbol} · ${slotCount} slots</h3><span class="pill ${status}">${statusLabel}</span></header>
+    <header><div><p class="kicker">SALE #${id} / DOSSIER</p><h3>${tokenSymbol} allocation</h3></div><span class="pill ${status}">${statusLabel}</span></header>
+    <div class="sale-rail">${["01 Seal","02 Compute","03 Reveal","04 Claim"].map((x,i)=>`<span class="${i===phase?"on":""}">${x}</span>`).join("")}</div>
+    <div class="countdown">${status === "open" ? fmtCountdown(deadline) : "00:00:00"}</div>
+    <div class="slot-blocks" aria-label="${slotCount} slots">${Array.from({length:slotVisual},(_,i)=>`<i class="${i<filled?"filled":""}"></i>`).join("")}</div>
     <div class="kv">
-      <span>Allocation credit <b>${ethers.formatEther(prize)} tBNB</b></span>
-      <span>Deadline <b>${new Date(Number(deadline) * 1000).toLocaleString()}</b> · ${fmtCountdown(deadline)}</span>
-      <span>Participants <b>${bidderCount}</b></span>
-      <span>Issuer <b>${short(creator)}</b></span>
+      <span>Allocation credit<b>${ethers.formatEther(prize)} tBNB</b></span>
+      <span>Slots<b>${slotCount}</b></span>
+      <span>Participants<b>${bidderCount}</b></span>
+      <span>Issuer<b>${short(creator)}</b></span>
+      <span>Deadline<b>${new Date(Number(deadline) * 1000).toLocaleString()}</b></span>
+      <span>Issuer floor<b>██████ sealed</b></span>
     </div>
+    <div class="fhe-viz" aria-hidden="true">${"<i></i>".repeat(18)}</div>
     ${
       resolved
         ? winner === ethers.ZeroAddress
-          ? `<p>Winner: <b>nobody</b> — the issuer floor (or no eligible bid) won. The credit returns to the issuer.</p>`
-          : `<p>Winner: <span class="winner">${short(winner)}</span> with sealed price <span class="winner">${winningBid}</span></p>`
+          ? `<div class="winner-box">No allocation — the sealed floor won. Credit returns to the issuer.</div><span class="sealed-forever">SEALED FOREVER</span>`
+          : `<div class="winner-box">WINNER <span class="winner">${short(winner)}</span> · PRICE <span class="winner">${winningBid}</span></div><span class="sealed-forever">LOSERS SEALED FOREVER</span>`
         : ""
     }
+    <p class="kicker">CIPHER LEDGER — PARTICIPANTS</p>
     <div class="bidders">
       ${bidders
         .map((b, i) => {
-          const who = b === ethers.ZeroAddress ? "issuer floor (sealed)" : short(b);
+          const who = b === ethers.ZeroAddress ? "issuer floor" : short(b);
           const you = b.toLowerCase() === userAddress.toLowerCase() ? " (you)" : "";
-          const val =
-            resolved && winner.toLowerCase() === b.toLowerCase() && b !== ethers.ZeroAddress
-              ? `price ${winningBid}`
-              : "price sealed";
-          const mine = myBid && b.toLowerCase() === userAddress.toLowerCase() ? ` · your sealed price: ${myBid} (only you see this)` : "";
-          return `<div>#${i} ${who}${you} — ${val}${mine}</div>`;
+          const val = resolved && winner.toLowerCase() === b.toLowerCase() && b !== ethers.ZeroAddress ? `PRICE ${winningBid}` : `<span class="sealed-stamp">SEALED</span>`;
+          const mine = myBid && b.toLowerCase() === userAddress.toLowerCase() ? ` · your price ${myBid} (only you)` : "";
+          return `<div><span>#${i} ${who}${you}${mine}</span><span>${val}</span></div>`;
         })
-        .join("") || "<div>No sealed bids yet.</div>"}
+        .join("") || "<div><span>No sealed bids yet.</span><span class=\"sealed-stamp\">EMPTY</span></div>"}
     </div>
     <div class="actions"></div>`;
 
   const actions = el.querySelector(".actions") as HTMLElement;
 
   if (!resolved && status === "open") {
+    const row = document.createElement("div"); row.className = "bid-row";
+    const slider = document.createElement("input");
+    slider.type = "range"; slider.min = "1"; slider.max = "1000"; slider.value = "500";
+    slider.setAttribute("aria-label", "Sealed price slider");
     const input = document.createElement("input");
-    input.type = "number";
-    input.min = "1";
-    input.max = "1000";
-    input.placeholder = "your sealed price 1–1000";
+    input.type = "number"; input.min = "1"; input.max = "1000"; input.value = "500";
+    input.setAttribute("aria-label", "Sealed price");
+    const preview = document.createElement("div"); preview.className = "cipher-preview";
+    const sync = (v: string) => { const n = Math.max(1, Math.min(1000, Number(v) || 1)); slider.value = String(n); input.value = String(n); preview.textContent = `CIPHERTEXT PREVIEW ${scramble(n)} · price encrypted in this browser, chain sees a handle only`; };
+    slider.oninput = () => sync(slider.value); input.oninput = () => sync(input.value); sync("500");
+    row.append(slider, input);
     const btn = document.createElement("button");
-    btn.className = "btn primary small";
-    btn.textContent = "Seal price bid";
-    btn.onclick = () => placeBid(id, Number(input.value), el);
-    actions.append(input, btn);
+    btn.className = "btn btn-yellow big";
+    btn.textContent = "Seal my price →";
+    btn.onclick = () => { el.classList.add("sealing"); setTimeout(() => el.classList.remove("sealing"), 650); placeBid(id, Number(input.value), el); };
+    actions.append(row, preview, btn);
   }
   if (!resolved && status === "ended" && !resolutionRequested) {
     const btn = document.createElement("button");
-    btn.className = "btn small";
-    btn.textContent = "Resolve sale";
-    btn.onclick = () => resolveSale(id, el);
+    btn.className = "btn btn-black big";
+    btn.textContent = "Resolve on ciphertext →";
+    btn.onclick = () => { el.querySelector(".fhe-viz")?.classList.add("on"); resolveSale(id, el); };
     actions.append(btn);
   }
   if (resolutionRequested && !resolved) {
     const btn = document.createElement("button");
-    btn.className = "btn primary small";
-    btn.textContent = "Finalize (public decrypt)";
-    btn.onclick = () => finalizeSale(id, el);
+    btn.className = "btn btn-yellow big";
+    btn.textContent = "Finalize reveal →";
+    btn.onclick = () => { el.querySelector(".fhe-viz")?.classList.add("on"); finalizeSale(id, el); };
     actions.append(btn);
   }
   if (resolved && !claimed) {
@@ -314,8 +341,8 @@ async function renderSale(id: number): Promise<HTMLElement> {
         (winner === ethers.ZeroAddress && creator.toLowerCase() === userAddress.toLowerCase()));
     if (canClaim) {
       const btn = document.createElement("button");
-      btn.className = "btn primary small";
-      btn.textContent = winner === ethers.ZeroAddress ? "Reclaim credit" : "Claim allocation";
+      btn.className = "btn btn-yellow big";
+      btn.textContent = winner === ethers.ZeroAddress ? "Reclaim credit →" : "Claim allocation →";
       btn.onclick = () => claimAllocation(id, el);
       actions.append(btn);
     } else {
