@@ -106,10 +106,10 @@ VITE_CONTRACT_ADDRESS=0x... npm run build
 - [x] BSC testnet Zama config verified from official docs + live relayer check
 - [x] ShadowSale contract compiled (solc 0.8.26, @fhevm/solidity 0.14.9)
 - [x] Frontend reframed to token sale allocation, builds clean
-- [ ] tBNB faucet for deployer (free routes need captcha/browser/Telegram)
-- [ ] Deploy + full on-chain test on BSC testnet (docs/TEST-BSC.md)
+- [x] tBNB faucet for deployer — 0.1 tBNB via official BNB Chain Telegram bot, 15 Dec 2026
+- [x] Deploy + full on-chain test on BSC testnet — contract 0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A, winner 900 verified, loser sealed (docs/TEST-BSC.md)
 - [ ] Demo deployed + screenshot proof
-- [ ] HackQuest join, Zama track (free, Google login)
+- [x] HackQuest join — registered for BNB Privacy Hackathon 15 Dec 2026 via Google; Zama track choice not offered at registration, expected at submission
 - [ ] 3-minute video pitch (real face) — needs creator ACC
 - [ ] X thread tagging @zama @BNBCHAIN #ZamaDeveloperProgram — needs ACC
 - [ ] HackQuest submission — needs explicit ACC, deadline 15 Jan 2027
