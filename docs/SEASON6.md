@@ -108,7 +108,7 @@ VITE_CONTRACT_ADDRESS=0x... npm run build
 - [x] Frontend reframed to token sale allocation, builds clean
 - [x] tBNB faucet for deployer — 0.1 tBNB via official BNB Chain Telegram bot, 15 Dec 2026
 - [x] Deploy + full on-chain test on BSC testnet — contract 0x2d42D729C21AEDfCd44F770B99eA7b64Bb45A16A, winner 900 verified, loser sealed (docs/TEST-BSC.md)
-- [ ] Demo deployed + screenshot proof
+- [x] Demo deployed — https://stellarlumens29.github.io/shadow-bid/season6/ (HTTP 200, bundle contains BSC contract address; Sepolia demo at root untouched)
 - [x] HackQuest join — registered for BNB Privacy Hackathon 15 Dec 2026 via Google; Zama track choice not offered at registration, expected at submission
 - [ ] 3-minute video pitch (real face) — needs creator ACC
 - [ ] X thread tagging @zama @BNBCHAIN #ZamaDeveloperProgram — needs ACC
