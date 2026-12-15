@@ -45,38 +45,111 @@ async function getSdk() {
   return sdk;
 }
 
+type Eip1193 = {
+  request: (args: { method: string; params?: unknown }) => Promise<unknown>;
+  on?: (event: string, handler: (...args: unknown[]) => void) => void;
+  isMetaMask?: boolean;
+  isRabby?: boolean;
+  providers?: Eip1193[];
+};
+
+// EIP-6963 wallet discovery: several extensions can fight over
+// window.ethereum, and the winner is not always a usable wallet.
+const discovered: { name: string; provider: Eip1193 }[] = [];
+window.addEventListener("eip6963:announceProvider", (e) => {
+  const detail = (e as CustomEvent).detail as { info?: { name?: string }; provider?: Eip1193 };
+  if (detail?.provider && !discovered.some((d) => d.provider === detail.provider)) {
+    discovered.push({ name: detail.info?.name || "wallet", provider: detail.provider });
+  }
+});
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+
+function pickWallet(): Eip1193 | null {
+  const rank = (name: string) =>
+    /metamask/i.test(name) ? 0 : /rabby/i.test(name) ? 1 : /trust/i.test(name) ? 2 : 3;
+  if (discovered.length) return [...discovered].sort((a, b) => rank(a.name) - rank(b.name))[0].provider;
+  const eth = (window as unknown as { ethereum?: Eip1193 }).ethereum;
+  if (!eth) return null;
+  if (eth.providers?.length) {
+    return eth.providers.find((p) => p.isMetaMask) || eth.providers.find((p) => p.isRabby) || eth.providers[0];
+  }
+  return eth;
+}
+
+function walletError(e: unknown): string {
+  const err = e as { code?: number; message?: string };
+  if (err?.code === 4001) return "Connection rejected in the wallet — tap Connect wallet and approve.";
+  if (err?.code === -32002) return "A wallet request is already open — open MetaMask/Rabby and approve it, then tap Connect again.";
+  return `Connect failed: ${err?.message || String(e)}`;
+}
+
+let connecting = false;
 async function connect() {
-  const eth = (window as unknown as { ethereum?: unknown }).ethereum;
+  if (connecting) return;
+  const btn = $("connectBtn") as HTMLButtonElement;
+  const eth = pickWallet();
   if (!eth) {
-    setStatus($("appStatus"), "No wallet found — install MetaMask or Rabby, then reload.", "err");
+    // Phone browsers have no injected wallet: send the user into the
+    // MetaMask app browser, where window.ethereum exists.
+    const dapp = `https://metamask.app.link/dapp/${location.host}${location.pathname}`;
+    const link = $("metamaskLink") as HTMLAnchorElement;
+    link.href = dapp;
+    link.style.display = "";
+    setStatus($("appStatus"), "No wallet in this browser — tap Open in MetaMask, or open this page inside your wallet app browser.", "err");
     return;
   }
+  connecting = true;
+  btn.disabled = true;
+  btn.textContent = "Connecting…";
   try {
+    // 1. Authorize the account FIRST. Switching chain before authorization
+    //    fails with 4100 on several wallets — that was the old bug.
+    const accounts = (await eth.request({ method: "eth_requestAccounts" })) as string[];
+    if (!accounts?.length) throw new Error("Wallet returned no account.");
+    // 2. Switch to BSC testnet, adding it if the wallet does not know it.
+    const chainId = (await eth.request({ method: "eth_chainId" })) as string;
+    if (parseInt(chainId, 16) !== 97) {
+      try {
+        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] });
+      } catch (switchErr) {
+        if ((switchErr as { code?: number })?.code === 4001) throw switchErr;
+        await eth.request({
+          method: "wallet_addEthereumChain",
+          params: [{
+            chainId: "0x61",
+            chainName: "BNB Smart Chain Testnet",
+            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+            rpcUrls: [RPC_URL],
+            blockExplorerUrls: ["https://testnet.bscscan.com"],
+          }],
+        });
+        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] });
+      }
+    }
+    // 3. Fresh provider/signer AFTER the switch so ethers sees chain 97.
     const provider = new ethers.BrowserProvider(eth as ethers.Eip1193Provider);
     const network = await provider.getNetwork();
     if (network.chainId !== BSC_TESTNET_CHAIN_ID) {
-      try {
-        await provider.send("wallet_switchEthereumChain", [{ chainId: "0x61" }]);
-      } catch {
-        await provider.send("wallet_addEthereumChain", [{
-          chainId: "0x61",
-          chainName: "BNB Smart Chain Testnet",
-          nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-          rpcUrls: [RPC_URL],
-          blockExplorerUrls: ["https://testnet.bscscan.com"],
-        }]);
-      }
+      throw new Error(`Wallet is on chain ${network.chainId}, need BSC testnet (97). Switch network in the wallet and tap Connect again.`);
     }
-    signer = await provider.getSigner();
+    signer = await provider.getSigner(accounts[0]);
     userAddress = await signer.getAddress();
-    ($("connectBtn") as HTMLButtonElement).textContent = short(userAddress);
+    btn.textContent = short(userAddress);
     const badge = $("networkBadge");
     badge.textContent = "BSC testnet · connected";
     badge.classList.add("ok");
     setStatus($("appStatus"), `Connected as ${userAddress}`, "ok");
+    eth.on?.("accountsChanged", () => location.reload());
+    eth.on?.("chainChanged", () => location.reload());
     await loadSales();
   } catch (e) {
-    setStatus($("appStatus"), `Connect failed: ${(e as Error).message}`, "err");
+    signer = null;
+    userAddress = "";
+    btn.textContent = "Connect wallet";
+    setStatus($("appStatus"), walletError(e), "err");
+  } finally {
+    connecting = false;
+    btn.disabled = false;
   }
 }
 
