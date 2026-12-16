@@ -598,6 +598,21 @@ setInterval(() => {
     el.classList.toggle("urgent", left > 0 && left < 60000);
   });
 }, 1000);
+// Hero CTAs: explicit scroll + highlight so the tap visibly does something
+// (plain anchor jump was imperceptible on mobile where #how is already on screen).
+document.querySelectorAll<HTMLAnchorElement>('.hero-cta a[href^="#"]').forEach((a) => {
+  a.addEventListener("click", (e) => {
+    const target = document.querySelector<HTMLElement>(a.getAttribute("href") || "");
+    if (!target) return;
+    e.preventDefault();
+    history.replaceState(null, "", a.getAttribute("href"));
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.remove("flash");
+    void target.offsetWidth; // restart animation
+    target.classList.add("flash");
+    window.setTimeout(() => target.classList.remove("flash"), 1800);
+  });
+});
 $("copyDemoBtn").addEventListener("click", async () => { if (userAddress) { await navigator.clipboard.writeText(userAddress); setStatus($("appStatus"), "Demo wallet address copied.", "ok"); } });
 $("createBtn").addEventListener("click", createSale);
 $("refreshBtn").addEventListener("click", loadSales);
