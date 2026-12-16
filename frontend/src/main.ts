@@ -2,6 +2,7 @@
 import { ethers } from "ethers";
 import { createInstance } from "@zama-fhe/relayer-sdk/web";
 import { SHADOW_SALE_ABI } from "./abi";
+import { initVaultScene, vaultBurst, vaultFlare } from "./scene";
 
 // Zama Protocol on BNB Smart Chain testnet (chain 97) — official addresses from
 // docs.zama.org chains-and-rpc (testnet group), verified 15 Dec 2026.
@@ -35,6 +36,18 @@ let userAddress = "";
 let sdk: Awaited<ReturnType<typeof createInstance>> | null = null;
 let salesCache: number[] = [];
 let isDemoWallet = false;
+
+
+function setConnectLabel(label: string) {
+  const t = document.getElementById("connectToggle");
+  if (t) t.textContent = label;
+}
+function closeConnectSheet() {
+  const sheet = document.getElementById("connectSheet");
+  const toggle = document.getElementById("connectToggle");
+  if (sheet) sheet.hidden = true;
+  toggle?.setAttribute("aria-expanded", "false");
+}
 
 function setStatus(el: HTMLElement, msg: string, kind: "" | "err" | "ok" = "") {
   el.textContent = msg;
@@ -150,7 +163,7 @@ async function connect() {
     }
     signer = await provider.getSigner(accounts[0]);
     userAddress = await signer.getAddress();
-    btn.textContent = short(userAddress);
+    setConnectLabel(short(userAddress));
     const badge = $("networkBadge");
     badge.textContent = "BSC testnet · connected";
     badge.classList.add("ok");
@@ -161,7 +174,7 @@ async function connect() {
   } catch (e) {
     signer = null;
     userAddress = "";
-    btn.textContent = "Connect wallet";
+    setConnectLabel("Connect");
     setStatus($("appStatus"), walletError(e), "err");
   } finally {
     connecting = false;
@@ -196,8 +209,8 @@ async function connectDemo() {
     const badge = $("networkBadge");
     badge.textContent = "BSC testnet \u00b7 demo wallet";
     badge.classList.add("ok");
-    ($("connectBtn") as HTMLButtonElement).textContent = short(userAddress);
-    ($("demoBtn") as HTMLButtonElement).textContent = "Demo wallet connected";
+    setConnectLabel(short(userAddress));
+    /* demo toast shows state */
     $("demoPanel").style.display = "";
     $("demoAddr").textContent = userAddress;
     await refreshDemoBalance();
@@ -268,7 +281,7 @@ async function renderSale(id: number): Promise<HTMLElement> {
   el.innerHTML = `
     <header><div><p class="kicker">SALE #${id} / DOSSIER</p><h3>${tokenSymbol} allocation</h3></div><span class="pill ${status}">${statusLabel}</span></header>
     <div class="sale-rail">${["01 Seal","02 Compute","03 Reveal","04 Claim"].map((x,i)=>`<span class="${i===phase?"on":""}">${x}</span>`).join("")}</div>
-    <div class="countdown">${status === "open" ? fmtCountdown(deadline) : "00:00:00"}</div>
+    <div class="countdown" data-deadline="${deadline}">${status === "open" ? fmtCountdown(deadline) : "00:00:00"}</div><p class="countdown-label">${status === "open" ? "UNTIL THE VAULT CLOSES" : statusLabel.toUpperCase()}</p>
     <div class="slot-blocks" aria-label="${slotCount} slots">${Array.from({length:slotVisual},(_,i)=>`<i class="${i<filled?"filled":""}"></i>`).join("")}</div>
     <div class="kv">
       <span>Allocation credit<b>${ethers.formatEther(prize)} tBNB</b></span>
@@ -303,22 +316,52 @@ async function renderSale(id: number): Promise<HTMLElement> {
   const actions = el.querySelector(".actions") as HTMLElement;
 
   if (!resolved && status === "open") {
-    const row = document.createElement("div"); row.className = "bid-row";
-    const slider = document.createElement("input");
-    slider.type = "range"; slider.min = "1"; slider.max = "1000"; slider.value = "500";
-    slider.setAttribute("aria-label", "Sealed price slider");
+    const row = document.createElement("div"); row.className = "aperture-wrap";
+    const dial = document.createElement("div");
+    dial.className = "aperture"; dial.tabIndex = 0; dial.setAttribute("role", "slider");
+    dial.setAttribute("aria-label", "Sealed price dial"); dial.setAttribute("aria-valuemin", "1"); dial.setAttribute("aria-valuemax", "1000");
+    dial.innerHTML = `<div class="aperture-core"><small>SEALED PRICE</small><span class="aperture-value">500</span><span class="unit">UNITS · 1–1000</span></div>`;
+    const side = document.createElement("div"); side.className = "aperture-side";
     const input = document.createElement("input");
     input.type = "number"; input.min = "1"; input.max = "1000"; input.value = "500";
     input.setAttribute("aria-label", "Sealed price");
+    const label = document.createElement("label"); label.textContent = "DRAG THE DIAL OR TYPE";
+    label.appendChild(input);
     const preview = document.createElement("div"); preview.className = "cipher-preview";
-    const sync = (v: string) => { const n = Math.max(1, Math.min(1000, Number(v) || 1)); slider.value = String(n); input.value = String(n); preview.textContent = `CIPHERTEXT PREVIEW ${scramble(n)} · price encrypted in this browser, chain sees a handle only`; };
-    slider.oninput = () => sync(slider.value); input.oninput = () => sync(input.value); sync("500");
-    row.append(slider, input);
+    const note = document.createElement("p"); note.className = "seal-note";
+    note.textContent = "Your price is encrypted in this browser. The chain only ever sees a ciphertext handle — highest unique price wins, copying cancels both.";
+    const valueEl = dial.querySelector(".aperture-value") as HTMLElement;
+    const sync = (v: string) => {
+      const n = Math.max(1, Math.min(1000, Math.round(Number(v) || 1)));
+      input.value = String(n); valueEl.textContent = String(n);
+      dial.style.setProperty("--fill", String(((n - 1) / 999) * 100));
+      dial.setAttribute("aria-valuenow", String(n));
+      preview.textContent = `CIPHERTEXT PREVIEW ${scramble(n)}`;
+    };
+    input.oninput = () => sync(input.value);
+    const fromPointer = (e: PointerEvent) => {
+      const r = dial.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      let frac = (Math.atan2(dx, -dy) / (Math.PI * 2) + 1) % 1; // 0 at top, clockwise
+      sync(String(1 + frac * 999));
+    };
+    let dragging = false;
+    dial.addEventListener("pointerdown", (e) => { dragging = true; dial.setPointerCapture(e.pointerId); fromPointer(e); });
+    dial.addEventListener("pointermove", (e) => { if (dragging) fromPointer(e); });
+    dial.addEventListener("pointerup", () => { dragging = false; });
+    dial.addEventListener("keydown", (e) => {
+      const cur = Number(input.value) || 500;
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") { sync(String(cur + (e.shiftKey ? 25 : 1))); e.preventDefault(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowLeft") { sync(String(cur - (e.shiftKey ? 25 : 1))); e.preventDefault(); }
+    });
+    sync("500");
+    side.append(label, preview, note);
+    row.append(dial, side);
     const btn = document.createElement("button");
     btn.className = "btn btn-yellow big";
     btn.textContent = "Seal my price →";
-    btn.onclick = () => { el.classList.add("sealing"); setTimeout(() => el.classList.remove("sealing"), 650); placeBid(id, Number(input.value), el); };
-    actions.append(row, preview, btn);
+    btn.onclick = () => { el.classList.add("sealing"); vaultBurst(); setTimeout(() => el.classList.remove("sealing"), 650); placeBid(id, Number(input.value), el); };
+    actions.append(row, btn);
   }
   if (!resolved && status === "ended" && !resolutionRequested) {
     const btn = document.createElement("button");
@@ -417,7 +460,7 @@ async function finalizeSale(saleId: number, el: HTMLElement) {
     const c = new ethers.Contract(CONTRACT_ADDRESS, SHADOW_SALE_ABI, s);
     const tx = await c.finalizeResolution(saleId, decrypted.abiEncodedClearValues, decrypted.decryptionProof);
     await tx.wait();
-    setStatus($("appStatus"), "Winner finalized and verified on-chain.", "ok");
+    vaultFlare(); setStatus($("appStatus"), "Winner finalized and verified on-chain.", "ok");
     await loadSales();
   } catch (e) {
     setStatus($("appStatus"), `Finalize failed: ${(e as Error).message}`, "err");
@@ -477,8 +520,28 @@ async function createSale() {
   }
 }
 
-$("connectBtn").addEventListener("click", connect);
-$("demoBtn").addEventListener("click", connectDemo);
+$("connectBtn").addEventListener("click", () => { closeConnectSheet(); connect(); });
+$("demoBtn").addEventListener("click", () => { closeConnectSheet(); connectDemo(); });
+$("connectToggle").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const sheet = $("connectSheet");
+  sheet.hidden = !sheet.hidden;
+  $("connectToggle").setAttribute("aria-expanded", String(!sheet.hidden));
+});
+document.addEventListener("click", (e) => {
+  if (!(e.target as HTMLElement).closest(".connect-wrap")) closeConnectSheet();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeConnectSheet(); });
+const vaultCanvas = document.getElementById("vault3d") as HTMLCanvasElement | null;
+if (vaultCanvas) { try { initVaultScene(vaultCanvas); } catch { /* WebGL unavailable: hero copy still stands */ } }
+setInterval(() => {
+  document.querySelectorAll<HTMLElement>(".countdown[data-deadline]").forEach((el) => {
+    const deadline = BigInt(el.dataset.deadline || "0");
+    el.textContent = fmtCountdown(deadline);
+    const left = Number(deadline) * 1000 - Date.now();
+    el.classList.toggle("urgent", left > 0 && left < 60000);
+  });
+}, 1000);
 $("copyDemoBtn").addEventListener("click", async () => { if (userAddress) { await navigator.clipboard.writeText(userAddress); setStatus($("appStatus"), "Demo wallet address copied.", "ok"); } });
 $("createBtn").addEventListener("click", createSale);
 $("refreshBtn").addEventListener("click", loadSales);
