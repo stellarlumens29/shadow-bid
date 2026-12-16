@@ -3,65 +3,139 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shadow Bid — the sealed-bid auction nobody can spy on</title>
-    <script type="module" crossorigin src="./assets/index-D6kuGPLJ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Dl_-bAWg.css">
+    <meta name="description" content="Shadow Sale — sealed-bid token sale allocation on BNB Chain, computed on FHE ciphertexts with the Zama Protocol. Nobody sees your price until it closes." />
+    <meta name="theme-color" content="#050505" />
+    <title>Shadow Sale — sealed-bid token sale allocation on BNB Chain</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050505'/%3E%3Ccircle cx='26' cy='32' r='15' fill='%23FFD209'/%3E%3Ccircle cx='40' cy='32' r='15' fill='%23050505'/%3E%3C/svg%3E" />
+    <script type="module" crossorigin src="./assets/index-CVzqsDXM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-uZz8wiZL.css">
   </head>
   <body>
+    <div class="leak leak-yellow" aria-hidden="true"></div>
+    <div class="leak leak-blue" aria-hidden="true"></div>
+
     <header class="topbar">
-      <div class="brand">
-        <span class="logo">SHADOW BID</span>
-        <span class="tag">sealed-bid auction on Zama FHEVM · Sepolia</span>
-      </div>
+      <a class="brand" href="#" aria-label="Shadow Sale home">
+        <span class="eclipse-mark" aria-hidden="true"><i></i></span>
+        <span class="wordmark">SHADOW&nbsp;SALE</span>
+        <span class="powered">POWERED BY ZAMA PROTOCOL</span>
+      </a>
       <div class="wallet">
-        <span id="networkBadge" class="badge">not connected</span>
-        <button id="connectBtn" class="btn primary">Connect wallet</button>
+        <span id="networkBadge" class="badge">NOT CONNECTED</span>
+        <div class="connect-wrap">
+          <button id="connectToggle" class="btn btn-yellow" aria-haspopup="true" aria-expanded="false">Connect</button>
+          <div id="connectSheet" class="connect-sheet" hidden>
+            <button id="demoBtn" class="sheet-option recommended">
+              <b>Instant demo wallet</b>
+              <small>One click, burner generated in your browser. Testnet only — the fastest way in.</small>
+              <span class="sheet-tag">RECOMMENDED</span>
+            </button>
+            <button id="connectBtn" class="sheet-option">
+              <b>MetaMask / Rabby / Trust</b>
+              <small>Connect your own wallet on BNB Smart Chain testnet (chain 97).</small>
+            </button>
+            <a id="metamaskLink" class="sheet-option" style="display:none" href="#">
+              <b>Open in MetaMask app</b>
+              <small>No wallet in this browser — continue inside the MetaMask app browser.</small>
+            </a>
+          </div>
+        </div>
       </div>
     </header>
 
+    <section id="demoPanel" class="demo-toast" style="display:none" aria-label="Demo wallet">
+      <p class="kicker">DEMO WALLET — BURNER / TESTNET ONLY</p>
+      <p class="mono addr"><code id="demoAddr">—</code></p>
+      <p class="demo-bal"><b id="demoBalance">—</b> tBNB</p>
+      <p class="muted">Key lives only in this browser. Never send real funds to it.</p>
+      <div class="demo-actions">
+        <button id="copyDemoBtn" class="btn btn-ghost small">Copy address</button>
+        <a class="btn btn-yellow small" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">Get tBNB faucet</a>
+      </div>
+    </section>
+
     <main>
       <section class="hero">
-        <h1>Nobody sees your bid until the hammer falls.</h1>
-        <p>
-          Every bid is encrypted in your browser and stored encrypted on-chain. The highest
-          <strong>unique</strong> bid wins the pot — bid the max and someone else does too,
-          and you both lose. Losing bids stay sealed forever. Built on the Zama Protocol.
-        </p>
-        <ol class="how">
-          <li><b>1 · Seal it</b> — pick a number 1–1000. It is encrypted before it leaves your browser.</li>
-          <li><b>2 · Wait</b> — nobody, not even the contract, can see any bid while the round runs.</li>
-          <li><b>3 · Reveal</b> — after the deadline anyone resolves the round. Only the winning bid is ever decrypted.</li>
-        </ol>
-      </section>
-
-      <section class="card" id="createCard">
-        <h2>Create a round</h2>
-        <p class="muted">Fund the prize pot (Sepolia ETH). Optional house reserve: a sealed bid
-        from the house — beat it or nobody wins and the pot comes back to you.</p>
-        <div class="form">
-          <label>Prize (ETH) <input id="prizeInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
-          <label>Bidding window (minutes) <input id="durationInput" type="number" min="1" max="10080" value="60" /></label>
-          <label>House reserve bid (1–1000, optional) <input id="reserveInput" type="number" min="1" max="1000" placeholder="none" /></label>
-          <button id="createBtn" class="btn primary">Create round</button>
+        <div class="hero-copy">
+          <p class="kicker">CONFIDENTIAL FINANCE · BNB CHAIN · FHE</p>
+          <h1>Nobody sees<br/>your price<br/><span class="grad">until it closes.</span></h1>
+          <p class="lede">Public bids break token sales — whales get copied, snipers front-run by one tick, small buyers reveal their whole demand curve. Shadow Sale seals every price with fully homomorphic encryption. Allocation is computed on ciphertexts. Only the winner is revealed. Losing prices stay sealed forever.</p>
+          <div class="hero-cta">
+            <a class="btn btn-yellow big" href="#sales">Seal a price →</a>
+            <a class="btn btn-ghost big" href="#how">How it works</a>
+          </div>
+          <ol class="phase-chips">
+            <li><span>01</span><b>SEAL</b><small>encrypted in your browser</small></li>
+            <li><span>02</span><b>COMPUTE</b><small>highest unique, on ciphertext</small></li>
+            <li><span>03</span><b>REVEAL</b><small>winner only, losers sealed</small></li>
+            <li><span>04</span><b>CLAIM</b><small>allocation credit to winner</small></li>
+          </ol>
         </div>
-        <p id="createStatus" class="status"></p>
+        <div class="hero-vault" aria-hidden="true">
+          <canvas id="vault3d"></canvas>
+          <p class="vault-caption mono">THE BLIND VAULT — BIDS ORBIT, VALUES UNREADABLE</p>
+        </div>
       </section>
 
-      <section>
+      <section class="how" id="how">
+        <article class="glass example">
+          <p class="kicker">WORKED EXAMPLE</p>
+          <h2>Copying the winner cancels you both.</h2>
+          <p>100 slots of <b>SHDW</b>, sealed floor. Alice seals <b>700</b>, Bob <b>500</b>, Carol <b>900</b>. Bob ties the floor — neither is unique. Carol's 900 is the highest <em>unique</em> price and wins. Nobody ever learns what Alice or Bob bid, and sniping Carol's exact price would cancel both bids.</p>
+          <div class="example-row" aria-hidden="true">
+            <span class="ex-chip">ALICE <i>████</i></span>
+            <span class="ex-chip">BOB <i>████</i></span>
+            <span class="ex-chip win">CAROL <i>900</i> WINNER</span>
+          </div>
+        </article>
+        <article class="glass cipher-card">
+          <p class="kicker">LIVE FHE LOG</p>
+          <div id="cipherLog" class="cipher-log mono" aria-live="polite"><div>waiting for a sealed bid_</div></div>
+          <p class="muted small">Every line is a real step from this page — encrypt, send, resolve, public-decrypt. No theatre.</p>
+        </article>
+      </section>
+
+      <section class="sales" id="sales">
         <div class="rounds-head">
-          <h2>Rounds</h2>
-          <button id="refreshBtn" class="btn">Refresh</button>
+          <div>
+            <p class="kicker">LIVE REGISTER</p>
+            <h2>Allocation sales</h2>
+          </div>
+          <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
         </div>
-        <div id="rounds"></div>
-        <p id="appStatus" class="status"></p>
+        <div id="rounds">
+          <div class="state-card skeleton"><p class="kicker">LOADING</p><p>Reading the vault register…</p></div>
+        </div>
+        <p id="appStatus" class="status" role="status"></p>
       </section>
 
-      <footer class="muted">
-        Bids are points, not escrowed ETH — a bid costs nothing but gas, so no bid can ever
-        be traced to a wallet balance. One bid per address per round. Highest unique bid wins.
-        Contract: <code id="contractAddr">—</code>
+      <section class="create" id="createCard">
+        <details class="glass create-details">
+          <summary>
+            <span>
+              <span class="kicker">ISSUERS</span>
+              <b>Open an allocation sale</b>
+              <small>Fund the credit the winner claims. Optional sealed floor — beat it with a unique price or the credit returns to you.</small>
+            </span>
+            <span class="summary-cta">Open a sale +</span>
+          </summary>
+          <div class="form">
+            <label>ALLOCATION CREDIT (tBNB)<input id="prizeInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
+            <label>SALE WINDOW (MINUTES)<input id="durationInput" type="number" min="1" max="10080" value="60" /></label>
+            <label>ALLOCATION SLOTS<input id="slotInput" type="number" min="1" max="100000" value="100" /></label>
+            <label>TOKEN SYMBOL<input id="tokenInput" type="text" maxlength="12" value="SHDW" /></label>
+            <label>ISSUER FLOOR 1–1000 (OPTIONAL, SEALED)<input id="reserveInput" type="number" min="1" max="1000" placeholder="none" /></label>
+            <button id="createBtn" class="btn btn-yellow big">Open sale →</button>
+          </div>
+          <p id="createStatus" class="status"></p>
+        </details>
+      </section>
+
+      <footer>
+        <p class="foot-line">Fair sales need math, not trust.</p>
+        <p>Sealed prices are price units, not escrowed funds — a bid costs nothing but gas. One sealed bid per address per sale. Highest unique sealed price wins.</p>
+        <p class="mono">CONTRACT <code id="contractAddr">—</code> · <a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">BscScan testnet</a> · built by @stellarlumens29</p>
       </footer>
     </main>
-
   </body>
 </html>
