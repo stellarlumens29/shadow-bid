@@ -112,6 +112,18 @@ function walletError(e: unknown): string {
   return `Connect failed: ${err?.message || String(e)}`;
 }
 
+// Mobile wallet prompts and public RPCs can hang forever without ever
+// resolving or rejecting. Every connect-path await gets a hard timeout so
+// the UI can never sit on "Connecting…" indefinitely.
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s — check your connection / wallet app and tap Connect again.`)), ms),
+    ),
+  ]);
+}
+
 let connecting = false;
 async function connect() {
   if (connecting) return;
@@ -129,17 +141,25 @@ async function connect() {
   }
   connecting = true;
   btn.disabled = true;
-  btn.textContent = "Connecting…";
+  const btnHtml = btn.innerHTML;
+  btn.textContent = "Connecting… approve in your wallet app";
+  setConnectLabel("Connecting…");
   try {
     // 1. Authorize the account FIRST. Switching chain before authorization
     //    fails with 4100 on several wallets — that was the old bug.
-    const accounts = (await eth.request({ method: "eth_requestAccounts" })) as string[];
+    //    On phones this request can pend forever inside the wallet app
+    //    without surfacing a prompt, hence the timeout.
+    const accounts = (await withTimeout(
+      eth.request({ method: "eth_requestAccounts" }),
+      45000,
+      "Wallet approval",
+    )) as string[];
     if (!accounts?.length) throw new Error("Wallet returned no account.");
     // 2. Switch to BSC testnet, adding it if the wallet does not know it.
-    const chainId = (await eth.request({ method: "eth_chainId" })) as string;
+    const chainId = (await withTimeout(eth.request({ method: "eth_chainId" }), 15000, "Wallet chain check")) as string;
     if (parseInt(chainId, 16) !== 97) {
       try {
-        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] });
+        await withTimeout(eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] }), 45000, "Network switch");
       } catch (switchErr) {
         if ((switchErr as { code?: number })?.code === 4001) throw switchErr;
         await eth.request({
@@ -152,7 +172,7 @@ async function connect() {
             blockExplorerUrls: ["https://testnet.bscscan.com"],
           }],
         });
-        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] });
+        await withTimeout(eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] }), 45000, "Network switch");
       }
     }
     // 3. Fresh provider/signer AFTER the switch so ethers sees chain 97.
@@ -170,7 +190,7 @@ async function connect() {
     setStatus($("appStatus"), `Connected as ${userAddress}`, "ok");
     eth.on?.("accountsChanged", () => location.reload());
     eth.on?.("chainChanged", () => location.reload());
-    await loadSales();
+    void loadSales();
   } catch (e) {
     signer = null;
     userAddress = "";
@@ -179,6 +199,7 @@ async function connect() {
   } finally {
     connecting = false;
     btn.disabled = false;
+    btn.innerHTML = btnHtml;
   }
 }
 
@@ -187,13 +208,20 @@ const DEMO_KEY_STORAGE = "shadowsale:demo-wallet-key";
 async function refreshDemoBalance() {
   if (!isDemoWallet || !userAddress) return;
   try {
-    const bal = await readProvider.getBalance(userAddress);
+    const bal = await withTimeout(readProvider.getBalance(userAddress), 10000, "Balance check");
     $("demoBalance").textContent = ethers.formatEther(bal);
   } catch { /* balance refresh is best-effort */ }
 }
+let demoConnecting = false;
 async function connectDemo() {
+  if (demoConnecting) return;
+  demoConnecting = true;
+  setConnectLabel("Connecting…");
   try {
-    let pk = localStorage.getItem(DEMO_KEY_STORAGE);
+    // localStorage can throw (private mode, storage blocked) — the demo
+    // wallet must still connect in-memory instead of dying silently.
+    let pk: string | null = null;
+    try { pk = localStorage.getItem(DEMO_KEY_STORAGE); } catch { /* in-memory only */ }
     let wallet: ethers.Wallet | ethers.HDNodeWallet;
     if (pk) {
       wallet = new ethers.Wallet(pk);
@@ -201,7 +229,7 @@ async function connectDemo() {
       wallet = ethers.Wallet.createRandom();
       pk = wallet.privateKey;
       // Burner key stays in this browser's localStorage only, never sent anywhere.
-      localStorage.setItem(DEMO_KEY_STORAGE, pk);
+      try { localStorage.setItem(DEMO_KEY_STORAGE, pk); } catch { /* in-memory only */ }
     }
     signer = wallet.connect(readProvider);
     userAddress = wallet.address;
@@ -210,14 +238,20 @@ async function connectDemo() {
     badge.textContent = "BSC testnet \u00b7 demo wallet";
     badge.classList.add("ok");
     setConnectLabel(short(userAddress));
+    closeConnectSheet();
     /* demo toast shows state */
     $("demoPanel").style.display = "";
     $("demoAddr").textContent = userAddress;
-    await refreshDemoBalance();
     setStatus($("appStatus"), `Connected with demo wallet ${userAddress} \u2014 fund it with tBNB from the faucet to send transactions.`, "ok");
-    await loadSales();
+    // Network work runs in the background: a slow/hung RPC must never
+    // block or undo the connected state above.
+    void refreshDemoBalance();
+    void loadSales();
   } catch (e) {
+    setConnectLabel("Connect");
     setStatus($("appStatus"), `Demo wallet failed: ${(e as Error).message}`, "err");
+  } finally {
+    demoConnecting = false;
   }
 }
 
@@ -227,7 +261,17 @@ function fmtCountdown(deadline: bigint): string {
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+let loadingSales = false;
 async function loadSales() {
+  if (loadingSales) return;
+  loadingSales = true;
+  try {
+    await loadSalesInner();
+  } finally {
+    loadingSales = false;
+  }
+}
+async function loadSalesInner() {
   void refreshDemoBalance();
   const box = $("rounds");
   if (CONTRACT_ADDRESS.startsWith("0x0000")) {
@@ -237,7 +281,7 @@ async function loadSales() {
   }
   ($("contractAddr") as HTMLElement).textContent = CONTRACT_ADDRESS;
   try {
-    const count = Number(await readContract.saleCount());
+    const count = Number(await withTimeout(readContract.saleCount(), 15000, "Sale register read"));
     salesCache = Array.from({ length: count }, (_, i) => i).reverse();
     if (count === 0) {
       box.innerHTML = `<div class="state-card"><p class="kicker">EMPTY VAULT</p><p>The vault is sealed. Open the first sale.</p></div>`;
@@ -250,7 +294,8 @@ async function loadSales() {
     }
   } catch (e) {
     if (!box.querySelector(".round")) box.innerHTML = `<div class="state-card"><p class="kicker">ERROR — RPC UNREACHABLE</p><p>Could not read the sale register. Check your connection and tap Refresh.</p></div>`;
-    setStatus($("appStatus"), `Failed to load sales: ${(e as Error).message}`, "err");
+    // Never clobber the "Connected …" confirmation with a register error.
+    if (!userAddress) setStatus($("appStatus"), `Failed to load sales: ${(e as Error).message}`, "err");
   }
 }
 
