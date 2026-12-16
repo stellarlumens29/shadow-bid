@@ -94,13 +94,17 @@ window.addEventListener("eip6963:announceProvider", (e) => {
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 
 function pickWallet(): Eip1193 | null {
+  // Rabby first: it is the wallet actually in use, and when Rabby and
+  // MetaMask are both installed the prompt must go to Rabby, not MetaMask.
   const rank = (name: string) =>
-    /metamask/i.test(name) ? 0 : /rabby/i.test(name) ? 1 : /trust/i.test(name) ? 2 : 3;
+    /rabby/i.test(name) ? 0 : /metamask/i.test(name) ? 1 : /trust/i.test(name) ? 2 : 3;
   if (discovered.length) return [...discovered].sort((a, b) => rank(a.name) - rank(b.name))[0].provider;
   const eth = (window as unknown as { ethereum?: Eip1193 }).ethereum;
   if (!eth) return null;
   if (eth.providers?.length) {
-    return eth.providers.find((p) => p.isMetaMask) || eth.providers.find((p) => p.isRabby) || eth.providers[0];
+    // isRabby before isMetaMask: Rabby also flags isMetaMask for compat,
+    // so checking MetaMask first can hand the prompt to the wrong wallet.
+    return eth.providers.find((p) => p.isRabby) || eth.providers.find((p) => p.isMetaMask) || eth.providers[0];
   }
   return eth;
 }
@@ -162,27 +166,34 @@ async function connect() {
         await withTimeout(eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] }), 45000, "Network switch");
       } catch (switchErr) {
         if ((switchErr as { code?: number })?.code === 4001) throw switchErr;
-        await eth.request({
-          method: "wallet_addEthereumChain",
-          params: [{
-            chainId: "0x61",
-            chainName: "BNB Smart Chain Testnet",
-            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-            rpcUrls: [RPC_URL],
-            blockExplorerUrls: ["https://testnet.bscscan.com"],
-          }],
-        });
+        // A timed-out switch may still have a prompt pending in the wallet;
+        // stacking an add-chain prompt on top only wedges it further.
+        if (/timed out/i.test((switchErr as Error)?.message || "")) throw switchErr;
+        await withTimeout(
+          eth.request({
+            method: "wallet_addEthereumChain",
+            params: [{
+              chainId: "0x61",
+              chainName: "BNB Smart Chain Testnet",
+              nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+              rpcUrls: [RPC_URL],
+              blockExplorerUrls: ["https://testnet.bscscan.com"],
+            }],
+          }),
+          45000,
+          "Add BSC testnet network",
+        );
         await withTimeout(eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x61" }] }), 45000, "Network switch");
       }
     }
     // 3. Fresh provider/signer AFTER the switch so ethers sees chain 97.
     const provider = new ethers.BrowserProvider(eth as ethers.Eip1193Provider);
-    const network = await provider.getNetwork();
+    const network = await withTimeout(provider.getNetwork(), 15000, "Wallet network check");
     if (network.chainId !== BSC_TESTNET_CHAIN_ID) {
       throw new Error(`Wallet is on chain ${network.chainId}, need BSC testnet (97). Switch network in the wallet and tap Connect again.`);
     }
-    signer = await provider.getSigner(accounts[0]);
-    userAddress = await signer.getAddress();
+    signer = await withTimeout(provider.getSigner(accounts[0]), 15000, "Wallet signer");
+    userAddress = await withTimeout(signer.getAddress(), 15000, "Wallet address");
     setConnectLabel(short(userAddress));
     const badge = $("networkBadge");
     badge.textContent = "BSC testnet · connected";
