@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="VeilVote — bribe-resistant confidential treasury voting on BNB Chain. Encrypted choices, aggregate tally only, no voter receipt." />
+  <meta name="theme-color" content="#050505" />
+  <title>VeilVote — a bribe cannot verify your vote</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050505'/%3E%3Cpath d='M14 14h13l5 25 5-25h13L38 52H26z' fill='%23FFD209'/%3E%3C/svg%3E" />
+  <script type="module" crossorigin src="./assets/veilvote-C8h2z3AR.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/veilvote-DbQULztf.css">
+</head>
+<body>
+  <div class="leak leak-yellow" aria-hidden="true"></div>
+  <div class="leak leak-blue" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="VeilVote home">
+      <span class="veil-mark" aria-hidden="true">V</span>
+      <span class="wordmark">VEILVOTE</span>
+      <span class="powered">POWERED BY ZAMA PROTOCOL</span>
+    </a>
+    <div class="wallet">
+      <span id="networkBadge" class="badge">NOT CONNECTED</span>
+      <div class="connect-wrap">
+        <button id="connectToggle" class="btn btn-yellow" aria-haspopup="true" aria-expanded="false">Connect</button>
+        <div id="connectSheet" class="connect-sheet" hidden>
+          <button id="demoBtn" class="sheet-option recommended">
+            <b>Instant demo wallet</b>
+            <small>One click, burner generated in your browser. Testnet only.</small>
+            <span class="sheet-tag">RECOMMENDED</span>
+          </button>
+          <button id="connectBtn" class="sheet-option">
+            <b>Rabby / MetaMask / Trust</b>
+            <small>Connect your own wallet on BNB Smart Chain testnet (chain 97).</small>
+          </button>
+          <a id="metamaskLink" class="sheet-option" style="display:none" href="#">
+            <b>Open in MetaMask app</b>
+            <small>No wallet in this browser — continue inside the MetaMask app browser.</small>
+          </a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section id="demoPanel" class="demo-toast" style="display:none" aria-label="Demo wallet">
+    <p class="kicker">DEMO WALLET — BURNER / TESTNET ONLY</p>
+    <p class="mono addr"><code id="demoAddr">—</code></p>
+    <p class="demo-bal"><b id="demoBalance">—</b> tBNB</p>
+    <p class="muted">Key lives only in this browser. Never send real funds to it.</p>
+    <div class="demo-actions">
+      <button id="copyDemoBtn" class="btn btn-ghost small">Copy address</button>
+      <a class="btn btn-yellow small" href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">Get tBNB faucet</a>
+    </div>
+  </section>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker">CONFIDENTIAL TREASURY GOVERNANCE · BNB CHAIN · FHE</p>
+        <h1>A bribe cannot<br/>verify <span class="grad">your vote.</span></h1>
+        <p class="lede">Public DAO votes can be bought because the buyer can check delivery. VeilVote encrypts every treasury choice, tallies only the aggregate on ciphertext, and gives the voter no decryption receipt. Change your sealed vote until the deadline — an earlier coerced ballot proves nothing.</p>
+        <div class="hero-cta">
+          <a class="btn btn-yellow big" href="#proposals">Vote under the veil →</a>
+          <a class="btn btn-ghost big" href="#how">Why bribes fail</a>
+        </div>
+        <ol class="phase-chips">
+          <li><span>01</span><b>ESCROW</b><small>treasury grant locked</small></li>
+          <li><span>02</span><b>SEAL</b><small>choice encrypted locally</small></li>
+          <li><span>03</span><b>TALLY</b><small>aggregate only decrypted</small></li>
+          <li><span>04</span><b>RELEASE</b><small>grant follows the result</small></li>
+        </ol>
+      </div>
+      <div class="hero-vault" aria-hidden="true">
+        <canvas id="vault3d"></canvas>
+        <p class="vault-caption mono">THE BALLOT VAULT — PARTICIPATION VISIBLE · CHOICES SEALED</p>
+      </div>
+    </section>
+
+    <section class="how" id="how">
+      <article class="glass example">
+        <p class="kicker">THE BRIBE TEST</p>
+        <h2>“Prove you voted yes.”</h2>
+        <p>On a transparent ballot, the voter points to the transaction and collects. On VeilVote, the transaction proves only participation. The stored ciphertext is never publicly decryptable, the voter receives no ACL decryption right, and the ballot can be replaced privately until closing.</p>
+        <div class="example-row" aria-hidden="true">
+          <span class="ex-chip">ALICE <i>SEALED</i></span>
+          <span class="ex-chip">BOB <i>SEALED</i></span>
+          <span class="ex-chip win">TALLY <i>2 YES · 1 NO</i></span>
+        </div>
+      </article>
+      <article class="glass cipher-card">
+        <p class="kicker">LIVE FHE LOG</p>
+        <div id="cipherLog" class="cipher-log mono" aria-live="polite"><div>waiting for a sealed ballot_</div></div>
+        <p class="muted small">Real steps from this page — encrypt, cast, tally, public-decrypt aggregates only.</p>
+      </article>
+    </section>
+
+    <section class="sales" id="proposals">
+      <div class="rounds-head">
+        <div>
+          <p class="kicker">LIVE REGISTER</p>
+          <h2>Treasury proposals</h2>
+        </div>
+        <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
+      </div>
+      <div id="rounds">
+        <div class="state-card skeleton"><p class="kicker">LOADING</p><p>Reading the ballot register…</p></div>
+      </div>
+      <p id="appStatus" class="status" role="status"></p>
+    </section>
+
+    <section class="create" id="createCard">
+      <details class="glass create-details">
+        <summary>
+          <span>
+            <span class="kicker">DAO TREASURY</span>
+            <b>Open a confidential grant vote</b>
+            <small>Escrow the grant, name the beneficiary and eligible voters, set quorum. Choices stay sealed; only the tally opens.</small>
+          </span>
+          <span class="summary-cta">Open proposal +</span>
+        </summary>
+        <div class="form veil-form">
+          <label class="wide">PROPOSAL TITLE<input id="titleInput" type="text" maxlength="140" value="Fund the public-goods grant" /></label>
+          <label class="wide">DESCRIPTION<textarea id="descriptionInput" maxlength="600" rows="3">Release the escrowed treasury grant if the confidential vote reaches quorum and yes beats no.</textarea></label>
+          <label>GRANT ESCROW (tBNB)<input id="grantInput" type="number" min="0.001" step="0.001" value="0.01" /></label>
+          <label>VOTING WINDOW (MINUTES)<input id="durationInput" type="number" min="1" max="43200" value="60" /></label>
+          <label>QUORUM<input id="quorumInput" type="number" min="1" max="64" value="3" /></label>
+          <label>BENEFICIARY ADDRESS<input id="beneficiaryInput" type="text" placeholder="0x…" autocomplete="off" /></label>
+          <label class="wide">ELIGIBLE VOTERS — ONE ADDRESS PER LINE<textarea id="votersInput" rows="5" placeholder="0x…&#10;0x…&#10;0x…"></textarea></label>
+          <button id="createBtn" class="btn btn-yellow big">Escrow &amp; open vote →</button>
+        </div>
+        <p id="createStatus" class="status"></p>
+      </details>
+    </section>
+
+    <footer>
+      <p class="foot-line">Governance needs a secret ballot, not a public receipt.</p>
+      <p>Participation, eligibility, proposal metadata and the final aggregate tally are public. Individual choices are encrypted, replaceable until the deadline, and never publicly decrypted. VeilVote does not hide that an address voted.</p>
+      <p class="mono">CONTRACT <code id="contractAddr">—</code> · <a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">BscScan testnet</a> · built by @stellarlumens29</p>
+    </footer>
+  </main>
+</body>
+</html>
