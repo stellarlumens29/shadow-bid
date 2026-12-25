@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#050505" />
   <title>VeilVote — a bribe cannot verify your vote</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050505'/%3E%3Cpath d='M14 14h13l5 25 5-25h13L38 52H26z' fill='%23FFD209'/%3E%3C/svg%3E" />
-  <script type="module" crossorigin src="./assets/veilvote-DVsqFlKj.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/veilvote-DbQULztf.css">
+  <script type="module" crossorigin src="./assets/veilvote-S2MAYhV3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/veilvote-Cmr3Idsz.css">
 </head>
 <body>
   <div class="leak leak-yellow" aria-hidden="true"></div>
@@ -94,6 +94,17 @@
       </article>
     </section>
 
+    <section class="lens" id="lens" aria-labelledby="lensTitle">
+      <div class="lens-head"><div><p class="kicker">THE PUBLIC LENS</p><h2 id="lensTitle">See the election.<br/>Never the choice.</h2></div>
+      <div class="lens-toggle" role="tablist" aria-label="Visibility lens"><button id="lensPublic" role="tab" aria-selected="true">Public sees</button><button id="lensSealed" role="tab" aria-selected="false">Nobody sees</button></div></div>
+      <div class="lens-grid">
+        <article class="lens-card public-card"><p class="kicker">ON-CHAIN / VERIFIABLE</p><ul><li>Proposal, escrow and beneficiary</li><li>Eligible roll and participation</li><li>Deadline, quorum and grant state</li><li>Final aggregate tally</li></ul></article>
+        <div class="sealed-ballot" aria-hidden="true"><div class="ballot-paper"><span>YES</span><span>NO</span><span>ABSTAIN</span><i></i></div><div class="wax-seal">V</div><p>SEALED BALLOT</p></div>
+        <article class="lens-card sealed-card"><p class="kicker">ENCRYPTED / NO RECEIPT</p><ul><li>Each voter’s current choice</li><li>Whether a ballot was replaced</li><li>Any proof for a briber</li><li>Losing and winning ballots alike</li></ul></article>
+      </div>
+      <p id="lensCaption" class="lens-caption">The public can audit that the vote happened and how it ended — without learning how anyone voted.</p>
+    </section>
+
     <section class="sales" id="proposals">
       <div class="rounds-head">
         <div>
@@ -102,9 +113,7 @@
         </div>
         <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
       </div>
-      <div id="rounds">
-        <div class="state-card skeleton"><p class="kicker">LOADING</p><p>Reading the ballot register…</p></div>
-      </div>
+      <div id="rounds" aria-live="polite"><div class="state-card skeleton" role="status"><span class="spinner" aria-hidden="true"></span><p class="kicker">LOADING REGISTER</p><p>Reading sealed ballots from BSC testnet…</p><div class="skeleton-lines"><i></i><i></i><i></i></div></div></div>
       <p id="appStatus" class="status" role="status"></p>
     </section>
 
